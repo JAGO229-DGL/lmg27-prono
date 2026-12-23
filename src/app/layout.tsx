@@ -1,0 +1,66 @@
+import type { Metadata } from "next";
+import { Barlow_Condensed, Plus_Jakarta_Sans } from "next/font/google";
+import "./globals.css";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { getCurrentUser, isVipActive } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+const barlowCondensed = Barlow_Condensed({
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+  variable: "--font-display",
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-sans",
+});
+
+export const metadata: Metadata = {
+  title: "LMG 27 Prono — Pronostics Sportifs, Matchs Uniques & VIP",
+  description:
+    "Pronostics gratuits du jour, matchs uniques à 1 000 FCFA et abonnements VIP tout inclus sur LMG 27 Prono. Paiement instantané propulsé par SasPay.",
+};
+
+export const dynamic = "force-dynamic";
+
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const [user, activeMatchesCount] = await Promise.all([
+    getCurrentUser(),
+    prisma.coupon.count({ where: { status: "PENDING" } }),
+  ]);
+
+  const navUser = user
+    ? {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isVip: isVipActive(user.vipExpiresAt),
+      }
+    : null;
+
+  return (
+    <html
+      lang="fr"
+      className={`${barlowCondensed.variable} ${plusJakarta.variable}`}
+    >
+      <body className="font-sans text-slate-100 antialiased selection:bg-albiceleste-400/30 selection:text-white flex flex-col min-h-screen pb-16 md:pb-0">
+        {/* Bandeau fin aux couleurs du maillot LMG 27 */}
+        <div className="h-1 w-full albiceleste-stripe-bar" />
+
+        <Navbar user={navUser} activeMatchesCount={activeMatchesCount} />
+
+        <main className="flex-1">{children}</main>
+
+        <Footer />
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: lmg27-prono
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npx prisma generate && npm run build
+    startCommand: bash scripts/start-prod.sh
+    healthCheckPath: /api/plans
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        value: file:./prod.db
+      - key: STORAGE_DIR
+        value: ./storage
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SASPAY_MODE
+        value: sandbox
+      - key: SASPAY_CURRENCY
+        value: XOF
+      - key: SASPAY_BASE_URL
+        value: https://api.saspay.com/v1
+      - key: SASPAY_API_KEY
+        sync: false
+      - key: SASPAY_API_SECRET
+        sync: false
+      - key: SASPAY_WEBHOOK_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false

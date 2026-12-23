@@ -1,0 +1,28 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+
+# database & local uploads
+/prisma/*.db
+/prisma/*.db-journal
+/storage/private-coupons/*
+!/storage/private-coupons/.gitkeep
+/storage/previews/*
+!/storage/previews/.gitkeep
+/public/previews/*
+!/public/previews/.gitkeep
+
+# misc
+.DS_Store
+*.pem
+.env
+.env.local
+npm-debug.log*
+.vercel
+*.tsbuildinfo
+next-env.d.ts

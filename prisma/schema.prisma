@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String           @id @default(cuid())
+  email        String           @unique
+  name         String
+  phone        String?
+  passwordHash String
+  role         String           @default("USER") // "USER" | "ADMIN"
+  vipExpiresAt DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  purchases    CouponPurchase[]
+  transactions Transaction[]
+  coupons      Coupon[]         @relation("AdminCoupons")
+}
+
+model VipPlan {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  name         String
+  subtitle     String
+  badge        String?
+  durationDays Int
+  priceFcfa    Int
+  savingsText  String?
+  featuresJson String        @default("[]")
+  isActive     Boolean       @default(true)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  transactions Transaction[]
+}
+
+model Coupon {
+  id               String           @id @default(cuid())
+  title            String
+  sport            String           @default("Football")
+  competition      String           @default("Multi-Ligues")
+  odds             String
+  confidence       Int              @default(85)
+  accessType       String           @default("VIP") // "VIP" | "SINGLE" | "FREE"
+  priceFcfa        Int              @default(0) // 500 or 1000 for SINGLE, 0 for VIP/FREE
+  status           String           @default("PENDING") // "PENDING" | "WON" | "LOST"
+  note             String?
+  bookmakerCode    String?
+  kickoffAt        DateTime?
+  privateImageFile String
+  previewImagePath String
+  isFeatured       Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  authorId         String?
+  author           User?            @relation("AdminCoupons", fields: [authorId], references: [id], onDelete: SetNull)
+  purchases        CouponPurchase[]
+  transactions     Transaction[]
+}
+
+model CouponPurchase {
+  id            String       @id @default(cuid())
+  userId        String
+  couponId      String
+  transactionId String?      @unique
+  createdAt     DateTime     @default(now())
+
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coupon        Coupon       @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, couponId])
+}
+
+model Transaction {
+  id                String          @id @default(cuid())
+  reference         String          @unique
+  userId            String
+  type              String          // "VIP" | "SINGLE"
+  vipPlanId         String?
+  couponId          String?
+  amountFcfa        Int
+  currency          String          @default("XOF")
+  provider          String          @default("SASPAY")
+  operator          String          // "WAVE" | "ORANGE_MONEY" | "MTN_MOMO" | "MOOV_MONEY"
+  phoneNumber       String
+  status            String          @default("PENDING") // "PENDING" | "PAID" | "FAILED" | "CANCELLED"
+  externalReference String?
+  rawPayload        String?
+  paidAt            DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vipPlan           VipPlan?        @relation(fields: [vipPlanId], references: [id], onDelete: SetNull)
+  coupon            Coupon?         @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  purchase          CouponPurchase?
+}
+
+model SiteSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

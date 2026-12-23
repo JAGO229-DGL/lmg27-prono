@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #08101d;
+    color: #f8fafc;
+  }
+
+  body {
+    background-color: #08101d;
+    background-image:
+      radial-gradient(
+        circle at 18% 0%,
+        rgba(108, 180, 238, 0.14) 0%,
+        transparent 45%
+      ),
+      radial-gradient(
+        circle at 85% 12%,
+        rgba(29, 99, 184, 0.14) 0%,
+        transparent 42%
+      );
+    min-height: 100vh;
+  }
+}
+
+/* Rayures verticales subtiles façon maillot Albiceleste LMG 27 */
+.albiceleste-stripes {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(108, 180, 238, 0.055) 0px,
+    rgba(108, 180, 238, 0.055) 42px,
+    rgba(255, 255, 255, 0.018) 42px,
+    rgba(255, 255, 255, 0.018) 84px
+  );
+}
+
+.albiceleste-stripe-bar {
+  background: linear-gradient(
+    90deg,
+    #1d63b8 0%,
+    #6cb4ee 25%,
+    #ffffff 50%,
+    #6cb4ee 75%,
+    #1d63b8 100%
+  );
+}
+
+.stadium-card {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 30, 54, 0.88) 0%,
+    rgba(11, 22, 41, 0.94) 100%
+  );
+  border: 1px solid rgba(108, 180, 238, 0.16);
+  backdrop-filter: blur(12px);
+}
+
+.stadium-card-vip {
+  background: linear-gradient(
+    180deg,
+    rgba(24, 38, 66, 0.92) 0%,
+    rgba(12, 22, 40, 0.96) 100%
+  );
+  border: 1px solid rgba(245, 196, 81, 0.35);
+  backdrop-filter: blur(12px);
+}
