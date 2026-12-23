@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   Crown,
   Ticket,
-  ShieldCheck,
   ArrowRight,
   CheckCircle2,
   Sparkles,
@@ -124,33 +123,18 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Colonne Droite : Visuel Maillot LMG 27 + Paiement instantané propulsé par SasPay */}
+            {/* Colonne Droite : Visuel Maillot LMG 27 */}
             <div className="lg:col-span-5">
-              <div className="relative mx-auto max-w-md space-y-3">
-                <div className="relative">
-                  <div className="absolute -inset-4 rounded-[2.5rem] bg-gradient-to-tr from-albiceleste-600/35 via-albiceleste-400/20 to-vip-400/20 blur-2xl" />
-                  <div className="relative overflow-hidden rounded-[2rem] border-2 border-albiceleste-400/40 bg-stadium-900 shadow-2xl">
-                    <div className="relative aspect-[4/5] w-full overflow-hidden">
-                      <img
-                        src="/images/lmg27-jersey.jpg"
-                        alt="Maillot officiel LMG 27 Prono"
-                        className="h-full w-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-stadium-950/60 via-transparent to-transparent" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bandeau propre juste en bas du logo LMG 27 */}
-                <div className="stadium-card rounded-2xl px-5 py-3.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-albiceleste-500/15 border border-albiceleste-400/35 text-albiceleste-300">
-                      <ShieldCheck className="h-5 w-5" />
-                    </div>
-                    <p className="text-sm font-bold text-white">
-                      Paiement instantané propulsé par{" "}
-                      <span className="text-albiceleste-300">SasPay</span>
-                    </p>
+              <div className="relative mx-auto max-w-md">
+                <div className="absolute -inset-4 rounded-[2.5rem] bg-gradient-to-tr from-albiceleste-600/35 via-albiceleste-400/20 to-vip-400/20 blur-2xl" />
+                <div className="relative overflow-hidden rounded-[2rem] border-2 border-albiceleste-400/40 bg-stadium-900 shadow-2xl">
+                  <div className="relative aspect-[4/5] w-full overflow-hidden">
+                    <img
+                      src="/images/lmg27-jersey.jpg"
+                      alt="Maillot officiel LMG 27 Prono"
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-stadium-950/60 via-transparent to-transparent" />
                   </div>
                 </div>
               </div>
