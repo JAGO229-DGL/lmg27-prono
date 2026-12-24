@@ -2,61 +2,140 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   fulfillPaidTransaction,
+  getSasPayCheckoutStatus,
   verifySasPayWebhookSignature,
 } from "@/lib/saspay";
 
 /**
- * Webhook de production SasPay.
- * À renseigner dans votre tableau de bord SasPay :
- * https://votre-domaine.com/api/payments/saspay/webhook
+ * Webhook officiel SasPay (https://docs.saspay.me/api-reference/webhooks)
+ * URL à configurer dans le tableau de bord SasPay -> Développeurs -> Webhooks :
+ *   https://votre-domaine/api/payments/saspay/webhook
+ * Abonnements recommandés :
+ *   - transaction.success
+ *   - transaction.failed
+ *   - transaction.cancelled
  */
 export async function POST(request: Request) {
   try {
     const rawBody = await request.text();
-    const signature =
-      request.headers.get("x-saspay-signature") ||
-      request.headers.get("x-signature");
+    const signature = request.headers.get("x-webhook-signature");
+    const timestamp = request.headers.get("x-webhook-timestamp");
+    const eventHeader = request.headers.get("x-webhook-event");
 
-    if (!verifySasPayWebhookSignature(rawBody, signature)) {
+    if (!verifySasPayWebhookSignature(rawBody, signature, timestamp)) {
       return NextResponse.json(
-        { error: "Signature webhook invalide." },
+        { error: "Signature webhook SasPay invalide." },
         { status: 401 }
       );
     }
 
     const payload = JSON.parse(rawBody) as {
-      reference?: string;
-      transaction_id?: string;
-      status?: string;
+      event?: string;
+      data?: {
+        id?: string;
+        reference?: string;
+        status?: string;
+        msisdn?: string;
+        network?: string;
+        metadata?: { lmg_reference?: string };
+      };
     };
 
-    const reference = payload.reference;
-    if (!reference) {
-      return NextResponse.json(
-        { error: "Champ reference manquant." },
-        { status: 400 }
-      );
+    const eventType = String(payload.event || eventHeader || "").toLowerCase();
+
+    // Event de test déclenché depuis le tableau de bord SasPay
+    if (eventType === "webhook.test") {
+      return NextResponse.json({ received: true, test: true });
     }
 
-    const tx = await prisma.transaction.findUnique({ where: { reference } });
+    const data = payload.data || {};
+    const lmgRef = data.metadata?.lmg_reference;
+
+    // 1. Recherche directe par référence interne ou référence externe
+    let tx = lmgRef
+      ? await prisma.transaction.findUnique({ where: { reference: lmgRef } })
+      : null;
+
+    if (!tx && data.reference) {
+      tx = await prisma.transaction.findFirst({
+        where: {
+          OR: [
+            { reference: data.reference },
+            { externalReference: data.reference },
+          ],
+        },
+      });
+    }
+
+    if (!tx && data.id) {
+      tx = await prisma.transaction.findFirst({
+        where: { externalReference: data.id },
+      });
+    }
+
+    // 2. Fallback robuste : pour les Checkout Sessions, l'ID de transaction SasPay
+    //    n'est connu qu'une fois le paiement soumis. On vérifie les sessions PENDING récentes.
+    if (!tx && (data.id || data.reference)) {
+      const recentPending = await prisma.transaction.findMany({
+        where: {
+          status: "PENDING",
+          externalReference: { not: null },
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 15,
+      });
+
+      for (const candidate of recentPending) {
+        if (!candidate.externalReference) continue;
+        const remote = await getSasPayCheckoutStatus(
+          candidate.externalReference
+        );
+        if (!remote) continue;
+
+        const matchesTxn =
+          (data.id && remote.transactionId === data.id) ||
+          (data.reference && remote.transactionReference === data.reference);
+
+        if (matchesTxn) {
+          tx = candidate;
+          break;
+        }
+      }
+    }
+
     if (!tx) {
-      return NextResponse.json(
-        { error: "Transaction inconnue." },
-        { status: 404 }
-      );
+      return NextResponse.json({ received: true, matched: false });
     }
 
-    const normalizedStatus = String(payload.status || "").toUpperCase();
-    if (["PAID", "SUCCESS", "SUCCESSFUL", "COMPLETED"].includes(normalizedStatus)) {
-      await fulfillPaidTransaction(tx.id, payload.transaction_id, rawBody);
+    const isSuccess =
+      eventType === "transaction.success" ||
+      String(data.status || "").toUpperCase() === "SUCCESS";
+    const isFailed =
+      eventType === "transaction.failed" ||
+      eventType === "transaction.cancelled" ||
+      ["FAILED", "CANCELLED"].includes(String(data.status || "").toUpperCase());
+
+    if (isSuccess) {
+      if (data.network || data.msisdn) {
+        await prisma.transaction.update({
+          where: { id: tx.id },
+          data: {
+            ...(data.network ? { operator: data.network.toUpperCase() } : {}),
+            ...(data.msisdn ? { phoneNumber: data.msisdn } : {}),
+          },
+        });
+      }
+      await fulfillPaidTransaction(tx.id, tx.externalReference || data.id, rawBody);
       return NextResponse.json({ received: true, fulfilled: true });
     }
 
-    if (["FAILED", "CANCELLED", "EXPIRED"].includes(normalizedStatus)) {
+    if (isFailed) {
       await prisma.transaction.update({
         where: { id: tx.id },
         data: {
-          status: normalizedStatus === "CANCELLED" ? "CANCELLED" : "FAILED",
+          status:
+            eventType === "transaction.cancelled" ? "CANCELLED" : "FAILED",
           rawPayload: rawBody,
         },
       });
@@ -66,7 +145,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("SasPay webhook error:", err);
     return NextResponse.json(
-      { error: "Erreur de traitement du webhook." },
+      { error: "Erreur de traitement du webhook SasPay." },
       { status: 500 }
     );
   }

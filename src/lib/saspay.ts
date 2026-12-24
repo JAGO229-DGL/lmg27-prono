@@ -1,65 +1,50 @@
 import crypto from "crypto";
 import { prisma } from "./prisma";
 
-export type SasPayOperator =
-  | "MTN_MOMO"
-  | "MOOV_MONEY"
-  | "CELTIIS_CASH"
-  | "ORANGE_MONEY"
-  | "WAVE";
+export const SASPAY_COUNTRIES = [
+  { code: "BJ", label: "Bénin (+229)" },
+  { code: "CI", label: "Côte d'Ivoire (+225)" },
+  { code: "TG", label: "Togo (+228)" },
+  { code: "SN", label: "Sénégal (+221)" },
+  { code: "BF", label: "Burkina Faso (+226)" },
+  { code: "ML", label: "Mali (+223)" },
+  { code: "CM", label: "Cameroun (+237)" },
+  { code: "NE", label: "Niger (+227)" },
+] as const;
 
-export const MOBILE_OPERATORS: {
-  id: SasPayOperator;
-  name: string;
-  shortName: string;
-  accent: string;
-  badgeBg: string;
-  hint: string;
-}[] = [
-  {
-    id: "MTN_MOMO",
-    name: "MTN MoMo",
-    shortName: "MTN MoMo",
-    accent: "#FFCC00",
-    badgeBg: "bg-yellow-500/15 border-yellow-400/40 text-yellow-300",
-    hint: "Confirmation directe sur votre mobile MTN",
-  },
-  {
-    id: "MOOV_MONEY",
-    name: "Moov Money (Flooz)",
-    shortName: "Moov Money",
-    accent: "#0066CC",
-    badgeBg: "bg-blue-500/15 border-blue-400/40 text-blue-300",
-    hint: "Confirmation rapide par menu USSD",
-  },
-  {
-    id: "CELTIIS_CASH",
-    name: "Celtiis Cash",
-    shortName: "Celtiis Cash",
-    accent: "#00B894",
-    badgeBg: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
-    hint: "Paiement instantané Celtiis",
-  },
-  {
-    id: "ORANGE_MONEY",
-    name: "Orange Money",
-    shortName: "Orange Money",
-    accent: "#FF7900",
-    badgeBg: "bg-orange-500/15 border-orange-400/40 text-orange-300",
-    hint: "Validation par code OTP ou USSD",
-  },
-  {
-    id: "WAVE",
-    name: "Wave Mobile Money",
-    shortName: "Wave",
-    accent: "#1DC4FF",
-    badgeBg: "bg-sky-500/15 border-sky-400/40 text-sky-300",
-    hint: "Validation instantanée depuis l'app Wave",
-  },
-];
+export type SasPayMode = "live" | "sandbox" | "local_mock";
+
+/**
+ * Détecte automatiquement l'environnement SasPay à partir de SASPAY_API_KEY :
+ * - sk_live_...  -> Production (https://api.saspay.me/api/v1)
+ * - sk_test_...  -> Sandbox réel SasPay (https://sandbox-api.saspay.me/api/v1)
+ * - vide         -> Simulateur local de développement (aucune clé configurée)
+ */
+export function getSasPayMode(): SasPayMode {
+  const key = (process.env.SASPAY_API_KEY || "").trim();
+  if (!key) return "local_mock";
+  if (key.startsWith("sk_live_")) return "live";
+  if (key.startsWith("sk_test_")) return "sandbox";
+  const modeEnv = (process.env.SASPAY_MODE || "").toLowerCase();
+  return modeEnv === "production" || modeEnv === "live" ? "live" : "sandbox";
+}
 
 export function isSasPaySandbox(): boolean {
-  return (process.env.SASPAY_MODE || "sandbox").toLowerCase() !== "production";
+  return getSasPayMode() !== "live";
+}
+
+export function isLocalMockMode(): boolean {
+  return getSasPayMode() === "local_mock";
+}
+
+export function getSasPayBaseUrl(): string {
+  const override = (process.env.SASPAY_BASE_URL || "").trim();
+  if (override && !override.includes("api.saspay.com")) {
+    return override.replace(/\/+$/, "");
+  }
+  return getSasPayMode() === "live"
+    ? "https://api.saspay.me/api/v1"
+    : "https://sandbox-api.saspay.me/api/v1";
 }
 
 export function generateTransactionRef(): string {
@@ -68,113 +53,200 @@ export function generateTransactionRef(): string {
   return `LMG27-${stamp}-${random}`;
 }
 
-export interface SasPayInitiateInput {
+export interface SasPayCheckoutInput {
   reference: string;
   amountFcfa: number;
   currency: string;
-  operator: SasPayOperator;
-  phoneNumber: string;
+  country?: string;
   description: string;
   customerEmail: string;
-  callbackUrl: string;
+  customerName: string;
+  customerPhone?: string;
   returnUrl: string;
+  metadata?: Record<string, unknown>;
 }
 
-export interface SasPayInitiateResult {
-  mode: "sandbox" | "production";
-  externalReference: string;
-  paymentUrl?: string;
+export interface SasPayCheckoutResult {
+  mode: SasPayMode;
+  sessionId: string;
+  checkoutUrl?: string;
   instructions: string;
 }
 
 /**
- * Initialise une demande de paiement Mobile Money auprès de SasPay.
- * - En mode SANDBOX : simule l'initiation et retourne les instructions de validation locale.
- * - En mode PRODUCTION : appelle l'API REST SasPay avec vos clés configurées dans .env.
+ * Crée une session de checkout hébergé officielle sur SasPay :
+ * POST /checkout-sessions/
+ * Retourne `checkout_url` vers lequel rediriger le client.
  */
-export async function initiateSasPayPayment(
-  input: SasPayInitiateInput
-): Promise<SasPayInitiateResult> {
-  if (isSasPaySandbox()) {
+export async function createSasPayCheckoutSession(
+  input: SasPayCheckoutInput
+): Promise<SasPayCheckoutResult> {
+  const mode = getSasPayMode();
+
+  if (mode === "local_mock") {
     return {
-      mode: "sandbox",
-      externalReference: `SBX-${input.reference}`,
-      instructions: `Mode Sandbox SasPay actif : validez le paiement de ${input.amountFcfa.toLocaleString("fr-FR")} FCFA (${input.operator}) pour débloquer instantanément votre accès.`,
+      mode: "local_mock",
+      sessionId: `MOCK-${input.reference}`,
+      instructions: `Aucune clé SASPAY_API_KEY n'est encore configurée : utilisez les boutons ci-dessous pour simuler le paiement de ${input.amountFcfa.toLocaleString("fr-FR")} FCFA.`,
     };
   }
 
-  const baseUrl = (process.env.SASPAY_BASE_URL || "").replace(/\/+$/, "");
-  const apiKey = process.env.SASPAY_API_KEY || "";
-  const apiSecret = process.env.SASPAY_API_SECRET || "";
+  const apiKey = (process.env.SASPAY_API_KEY || "").trim();
+  const baseUrl = getSasPayBaseUrl();
 
-  if (!baseUrl || !apiKey) {
-    throw new Error(
-      "Configuration SasPay incomplète : renseignez SASPAY_BASE_URL et SASPAY_API_KEY dans .env."
-    );
+  const payload: Record<string, unknown> = {
+    amount: Number(input.amountFcfa).toFixed(2),
+    currency: (input.currency || "XOF").toUpperCase(),
+    description: input.description,
+    customer_email: input.customerEmail,
+    customer_name: input.customerName || "Client LMG 27",
+    return_url: input.returnUrl,
+    metadata: {
+      lmg_reference: input.reference,
+      ...(input.metadata || {}),
+    },
+  };
+
+  if (input.country && input.country.length === 2) {
+    payload.country = input.country.toUpperCase();
+  }
+  if (input.customerPhone && input.customerPhone.trim()) {
+    payload.customer_phone = input.customerPhone.trim();
   }
 
-  const response = await fetch(`${baseUrl}/payments/initiate`, {
+  const response = await fetch(`${baseUrl}/checkout-sessions/`, {
     method: "POST",
     headers: {
-      "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
-      ...(apiSecret ? { "X-SasPay-Secret": apiSecret } : {}),
+      "Content-Type": "application/json",
+      Accept: "application/json",
     },
-    body: JSON.stringify({
-      reference: input.reference,
-      amount: input.amountFcfa,
-      currency: input.currency,
-      channel: "mobile_money",
-      operator: input.operator,
-      customer_phone: input.phoneNumber,
-      customer_email: input.customerEmail,
-      description: input.description,
-      webhook_url: input.callbackUrl,
-      return_url: input.returnUrl,
-    }),
+    body: JSON.stringify(payload),
+    cache: "no-store",
   });
 
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Erreur SasPay (${response.status}): ${errText}`);
+  const text = await response.text();
+  let json: Record<string, unknown> = {};
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    // non-json error
   }
 
-  const data = (await response.json()) as {
-    transaction_id?: string;
-    reference?: string;
-    payment_url?: string;
-    message?: string;
+  if (!response.ok) {
+    const msg =
+      (typeof json.message === "string" && json.message) ||
+      (typeof json.detail === "string" && json.detail) ||
+      text.slice(0, 200) ||
+      `Erreur SasPay HTTP ${response.status}`;
+    throw new Error(`SasPay (${response.status}) : ${msg}`);
+  }
+
+  // Gère aussi bien une enveloppe { data: {...} } qu'une réponse directe {...}
+  const session = (
+    json.data && typeof json.data === "object" ? json.data : json
+  ) as {
+    id?: string;
+    checkout_url?: string;
+  };
+
+  if (!session.id || !session.checkout_url) {
+    throw new Error("Réponse SasPay inattendue : checkout_url manquant.");
+  }
+
+  return {
+    mode,
+    sessionId: session.id,
+    checkoutUrl: session.checkout_url,
+    instructions: "Redirection vers la page de paiement sécurisée SasPay...",
+  };
+}
+
+export interface SasPaySessionStatus {
+  id: string;
+  status: string; // "PENDING" | "PAID" | "CANCELLED" | "EXPIRED"
+  transactionId?: string | null;
+  transactionStatus?: string | null; // "SUCCESS" | "FAILED" | "PENDING"
+  transactionReference?: string | null;
+}
+
+/**
+ * Interroge le statut réel d'une session de checkout directement auprès de SasPay :
+ * GET /checkout-sessions/{id}/status/
+ */
+export async function getSasPayCheckoutStatus(
+  sessionId: string
+): Promise<SasPaySessionStatus | null> {
+  if (getSasPayMode() === "local_mock" || sessionId.startsWith("MOCK-")) {
+    return null;
+  }
+
+  const apiKey = (process.env.SASPAY_API_KEY || "").trim();
+  const baseUrl = getSasPayBaseUrl();
+
+  const res = await fetch(
+    `${baseUrl}/checkout-sessions/${encodeURIComponent(sessionId)}/status/`,
+    {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    }
+  );
+
+  if (!res.ok) return null;
+
+  const json = (await res.json()) as Record<string, unknown>;
+  const data = (
+    json.data && typeof json.data === "object" ? json.data : json
+  ) as {
+    id?: string;
+    status?: string;
+    transaction_id?: string | null;
+    transaction_status?: string | null;
+    transaction_reference?: string | null;
   };
 
   return {
-    mode: "production",
-    externalReference: data.transaction_id || data.reference || input.reference,
-    paymentUrl: data.payment_url,
-    instructions:
-      data.message ||
-      "Confirmez la notification Mobile Money reçue sur votre téléphone.",
+    id: data.id || sessionId,
+    status: String(data.status || "PENDING").toUpperCase(),
+    transactionId: data.transaction_id ?? null,
+    transactionStatus: data.transaction_status
+      ? String(data.transaction_status).toUpperCase()
+      : null,
+    transactionReference: data.transaction_reference ?? null,
   };
 }
 
 /**
- * Vérifie la signature HMAC-SHA256 d'un webhook SasPay en production.
+ * Vérification officielle de la signature Webhook SasPay :
+ * - Contrôle d'âge : |now - X-Webhook-Timestamp| <= 300 secondes
+ * - Signature HMAC-SHA256 sur `${timestamp}.${rawBody}` comparée en temps constant
  */
 export function verifySasPayWebhookSignature(
   rawBody: string,
-  signatureHeader: string | null
+  signatureHeader: string | null,
+  timestampHeader: string | null
 ): boolean {
-  const secret = process.env.SASPAY_WEBHOOK_SECRET;
+  const secret = (process.env.SASPAY_WEBHOOK_SECRET || "").trim();
   if (!secret) {
-    return isSasPaySandbox();
+    return getSasPayMode() === "local_mock";
   }
-  if (!signatureHeader) return false;
+  if (!signatureHeader || !timestampHeader) return false;
+
+  const ts = Number(timestampHeader);
+  if (!Number.isFinite(ts)) return false;
+
+  const now = Math.floor(Date.now() / 1000);
+  if (Math.abs(now - ts) > 300) return false;
 
   const expected = crypto
     .createHmac("sha256", secret)
-    .update(rawBody)
+    .update(`${timestampHeader}.${rawBody}`)
     .digest("hex");
 
-  const provided = signatureHeader.replace(/^sha256=/i, "").trim();
+  const provided = signatureHeader.trim().toLowerCase();
   if (expected.length !== provided.length) return false;
 
   return crypto.timingSafeEqual(
@@ -186,7 +258,7 @@ export function verifySasPayWebhookSignature(
 /**
  * Active automatiquement l'abonnement VIP ou débloque le Match Unique
  * dès qu'une transaction SasPay est confirmée ("PAID").
- * Opération idempotente : sans risque si le webhook arrive deux fois.
+ * Opération idempotente : sans risque si le webhook + retour arrivent tous les deux.
  */
 export async function fulfillPaidTransaction(
   transactionId: string,

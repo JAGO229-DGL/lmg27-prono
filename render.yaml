@@ -14,17 +14,13 @@ services:
         value: ./storage
       - key: JWT_SECRET
         generateValue: true
-      - key: SASPAY_MODE
-        value: sandbox
-      - key: SASPAY_CURRENCY
-        value: XOF
-      - key: SASPAY_BASE_URL
-        value: https://api.saspay.com/v1
       - key: SASPAY_API_KEY
-        sync: false
-      - key: SASPAY_API_SECRET
         sync: false
       - key: SASPAY_WEBHOOK_SECRET
         sync: false
+      - key: SASPAY_CURRENCY
+        value: XOF
+      - key: SASPAY_COUNTRY
+        value: BJ
       - key: NEXT_PUBLIC_APP_URL
         sync: false

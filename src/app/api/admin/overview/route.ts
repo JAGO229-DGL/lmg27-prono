@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, isVipActive } from "@/lib/auth";
-import { isSasPaySandbox } from "@/lib/saspay";
+import { getSasPayMode } from "@/lib/saspay";
 
 export async function GET() {
   const admin = await requireAdmin();
@@ -46,7 +46,7 @@ export async function GET() {
   ).length;
 
   return NextResponse.json({
-    saspayMode: isSasPaySandbox() ? "sandbox" : "production",
+    saspayMode: getSasPayMode(),
     kpis: {
       totalRevenueFcfa: paidSum._sum.amountFcfa || 0,
       paidTransactions: paidSum._count || 0,

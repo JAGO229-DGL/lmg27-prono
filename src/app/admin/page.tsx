@@ -318,13 +318,18 @@ export default function AdminPage() {
         </div>
         <span
           className={`inline-flex items-center gap-2 self-start rounded-full border px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider ${
-            overview.saspayMode === "production"
+            overview.saspayMode === "live"
               ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
               : "border-vip-400/40 bg-vip-400/15 text-vip-300"
           }`}
         >
           <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
-          SasPay : {overview.saspayMode === "production" ? "Production" : "Mode Sandbox"}
+          SasPay :{" "}
+          {overview.saspayMode === "live"
+            ? "Live (Production)"
+            : overview.saspayMode === "sandbox"
+              ? "Sandbox SasPay"
+              : "Test Local"}
         </span>
       </div>
 

@@ -13,8 +13,10 @@ import {
   Loader2,
   ArrowLeft,
   Lock,
+  Globe,
+  ExternalLink,
 } from "lucide-react";
-import { MOBILE_OPERATORS, type SasPayOperator } from "@/lib/saspay";
+import { SASPAY_COUNTRIES } from "@/lib/saspay";
 import { formatFcfa } from "@/lib/plans";
 
 interface CheckoutItem {
@@ -32,14 +34,12 @@ interface InitiatedPayment {
     reference: string;
     amountFcfa: number;
     currency: string;
-    operator: string;
-    phoneNumber: string;
     status: string;
   };
   gateway: {
-    mode: "sandbox" | "production";
-    externalReference: string;
-    paymentUrl?: string;
+    mode: "live" | "sandbox" | "local_mock";
+    sessionId: string;
+    checkoutUrl?: string;
     instructions: string;
   };
 }
@@ -60,7 +60,7 @@ function CheckoutContent() {
   const [item, setItem] = useState<CheckoutItem | null>(null);
   const [loadingPage, setLoadingPage] = useState(true);
 
-  const [operator, setOperator] = useState<SasPayOperator>("MTN_MOMO");
+  const [country, setCountry] = useState("BJ");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +91,7 @@ function CheckoutContent() {
               couponId: cData.coupon.id,
             });
           } else {
-            setError("Coupon introuvable.");
+            setError("Match introuvable.");
           }
         } else {
           const pRes = await fetch("/api/plans");
@@ -104,7 +104,7 @@ function CheckoutContent() {
             setItem({
               type: "VIP",
               title: `Abonnement ${chosen.name}`,
-              subtitle: `${chosen.durationDays} jours d'accès illimité à tous les coupons VIP`,
+              subtitle: `${chosen.durationDays} jours d'accès illimité VIP + Matchs Uniques inclus`,
               amountFcfa: chosen.priceFcfa,
               planSlug: chosen.slug,
             });
@@ -135,22 +135,24 @@ function CheckoutContent() {
           type: item.type,
           planSlug: item.planSlug,
           couponId: item.couponId,
-          operator,
+          country,
           phoneNumber,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Impossible d'initier le paiement.");
+        setError(data.error || "Impossible d'initier le paiement SasPay.");
         setSubmitting(false);
         return;
       }
 
-      if (data.gateway?.paymentUrl) {
-        window.location.href = data.gateway.paymentUrl;
+      // Redirection directe vers la page de paiement officielle SasPay (Sandbox ou Live)
+      if (data.gateway?.checkoutUrl) {
+        window.location.href = data.gateway.checkoutUrl;
         return;
       }
 
+      // Sinon : mode simulateur local (aucune clé API renseignée)
       setInitiated(data);
     } catch {
       setError("Erreur réseau lors de la connexion à SasPay.");
@@ -159,7 +161,7 @@ function CheckoutContent() {
     }
   }
 
-  async function handleSandboxAction(action: "confirm" | "cancel") {
+  async function handleMockAction(action: "confirm" | "cancel") {
     if (!initiated) return;
     setConfirming(true);
     setError(null);
@@ -199,7 +201,7 @@ function CheckoutContent() {
     return (
       <div className="py-24 flex flex-col items-center gap-3 text-slate-400">
         <Loader2 className="h-7 w-7 animate-spin text-albiceleste-400" />
-        Préparation de ton paiement SasPay...
+        Préparation de votre commande...
       </div>
     );
   }
@@ -211,7 +213,7 @@ function CheckoutContent() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 space-y-6">
       <Link
-        href={typeParam === "SINGLE" ? "/coupons" : "/vip"}
+        href={typeParam === "SINGLE" ? "/coupons?tab=single" : "/vip"}
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-400 hover:text-white transition"
       >
         <ArrowLeft className="h-4 w-4" />
@@ -219,7 +221,6 @@ function CheckoutContent() {
       </Link>
 
       <div className="stadium-card rounded-3xl p-6 sm:p-8 space-y-6">
-        {/* Résumé commande */}
         {item && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-albiceleste-400/25 bg-stadium-950/90 p-5">
             <div className="flex items-start gap-3.5">
@@ -263,7 +264,6 @@ function CheckoutContent() {
           </div>
         )}
 
-        {/* Cas 1 : Pas connecté */}
         {!user ? (
           <div className="rounded-2xl border border-albiceleste-400/30 bg-albiceleste-500/10 p-6 text-center space-y-4">
             <Lock className="mx-auto h-8 w-8 text-albiceleste-300" />
@@ -272,7 +272,7 @@ function CheckoutContent() {
                 Connecte-toi pour lier cet achat à ton compte
               </h2>
               <p className="text-sm text-slate-300 mt-1">
-                Ton abonnement VIP ou ton coupon débloqué restera accessible à tout moment dans ton espace membre.
+                Ton abonnement VIP ou ton match unique débloqué restera accessible à tout moment dans ton espace membre.
               </p>
             </div>
             <Link
@@ -283,12 +283,11 @@ function CheckoutContent() {
             </Link>
           </div>
         ) : paidSuccess ? (
-          /* Cas 2 : Paiement confirmé */
           <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-6 text-center space-y-4">
             <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
             <div>
               <h2 className="font-display text-3xl font-extrabold uppercase text-white">
-                Paiement SasPay Confirmé !
+                Paiement Confirmé !
               </h2>
               <p className="text-sm text-slate-200 mt-1">
                 {item?.type === "VIP"
@@ -312,126 +311,91 @@ function CheckoutContent() {
             </div>
           </div>
         ) : initiated ? (
-          /* Cas 3 : Paiement initié (Sandbox / Validation Mobile) */
           <div className="rounded-2xl border border-albiceleste-400/35 bg-stadium-950/90 p-6 space-y-5">
             <div className="flex items-center justify-between gap-2">
               <span className="rounded-full bg-vip-400/20 border border-vip-400/40 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-vip-300">
-                SasPay · {initiated.gateway.mode === "sandbox" ? "Mode Sandbox" : "En attente"}
+                SasPay · Mode Test Local
               </span>
               <span className="font-mono text-xs text-slate-400">
                 Réf : {initiated.transaction.reference}
               </span>
             </div>
-
-            <div className="space-y-2">
-              <h2 className="font-display text-2xl font-extrabold uppercase text-white">
-                Confirme le paiement Mobile Money
-              </h2>
-              <p className="text-sm text-slate-300">
-                {initiated.gateway.instructions}
-              </p>
-              <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs text-slate-300 space-y-1">
-                <p>
-                  Opérateur :{" "}
-                  <strong className="text-white">
-                    {initiated.transaction.operator}
-                  </strong>
-                </p>
-                <p>
-                  Numéro :{" "}
-                  <strong className="text-white">
-                    {initiated.transaction.phoneNumber}
-                  </strong>
-                </p>
-                <p>
-                  Montant :{" "}
-                  <strong className="text-vip-300">
-                    {formatFcfa(initiated.transaction.amountFcfa)}
-                  </strong>
-                </p>
-              </div>
+            <p className="text-sm text-slate-300">
+              {initiated.gateway.instructions}
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3 pt-2">
+              <button
+                disabled={confirming}
+                onClick={() => handleMockAction("confirm")}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-extrabold text-stadium-950 hover:bg-emerald-400 disabled:opacity-60 transition"
+              >
+                {confirming ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+                Simuler Paiement Validé
+              </button>
+              <button
+                disabled={confirming}
+                onClick={() => handleMockAction("cancel")}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/10 py-3.5 text-sm font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition"
+              >
+                <XCircle className="h-4 w-4" />
+                Annuler
+              </button>
             </div>
-
-            {initiated.gateway.mode === "sandbox" && (
-              <div className="grid sm:grid-cols-2 gap-3 pt-2">
-                <button
-                  disabled={confirming}
-                  onClick={() => handleSandboxAction("confirm")}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-extrabold text-stadium-950 hover:bg-emerald-400 disabled:opacity-60 transition"
-                >
-                  {confirming ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="h-4 w-4" />
-                  )}
-                  Simuler Paiement Validé
-                </button>
-                <button
-                  disabled={confirming}
-                  onClick={() => handleSandboxAction("cancel")}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/10 py-3.5 text-sm font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition"
-                >
-                  <XCircle className="h-4 w-4" />
-                  Annuler
-                </button>
-              </div>
-            )}
           </div>
         ) : (
-          /* Cas 4 : Formulaire choix opérateur Mobile Money SasPay */
-          <form onSubmit={handleInitiate} className="space-y-6">
-            <div className="space-y-3">
-              <label className="block text-xs font-bold uppercase tracking-widest text-albiceleste-300">
-                1. Choisis ton opérateur Mobile Money (SasPay)
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                {MOBILE_OPERATORS.map((op) => {
-                  const selected = operator === op.id;
-                  return (
-                    <button
-                      type="button"
-                      key={op.id}
-                      onClick={() => setOperator(op.id)}
-                      className={`rounded-2xl border p-4 text-left transition ${
-                        selected
-                          ? "border-albiceleste-400 bg-albiceleste-500/15 shadow-glow"
-                          : "border-white/10 bg-stadium-950/80 hover:border-white/25"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-sm text-white">
-                          {op.shortName}
-                        </span>
-                        <span
-                          className="h-3 w-3 rounded-full"
-                          style={{ backgroundColor: op.accent }}
-                        />
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-400">
-                        {op.hint}
-                      </p>
-                    </button>
-                  );
-                })}
+          <form onSubmit={handleInitiate} className="space-y-5">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-widest text-albiceleste-300 mb-1.5">
+                  Pays
+                </label>
+                <div className="relative">
+                  <Globe className="absolute left-3.5 top-3.5 h-4 w-4 text-albiceleste-400" />
+                  <select
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="w-full rounded-2xl border border-white/15 bg-stadium-950 pl-10 pr-4 py-3 text-sm font-semibold text-white focus:border-albiceleste-400 focus:outline-none"
+                  >
+                    {SASPAY_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-widest text-albiceleste-300 mb-1.5">
+                  Téléphone Mobile Money (optionnel)
+                </label>
+                <div className="relative">
+                  <Smartphone className="absolute left-3.5 top-3.5 h-4 w-4 text-albiceleste-400" />
+                  <input
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="Ex: +229 01 97 00 00 00"
+                    className="w-full rounded-2xl border border-white/15 bg-stadium-950 pl-10 pr-4 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-albiceleste-400 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-widest text-albiceleste-300">
-                2. Numéro de téléphone Mobile Money
-              </label>
-              <div className="relative">
-                <Smartphone className="absolute left-3.5 top-3.5 h-5 w-5 text-albiceleste-400" />
-                <input
-                  type="tel"
-                  required
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  placeholder="Ex: +225 07 01 23 45 67"
-                  className="w-full rounded-2xl border border-white/15 bg-stadium-950 pl-11 pr-4 py-3.5 text-base font-semibold text-white placeholder-slate-500 focus:border-albiceleste-400 focus:outline-none"
-                />
-              </div>
-              <p className="text-xs text-slate-400">
+            <div className="rounded-2xl border border-white/10 bg-stadium-950/70 p-4 text-xs text-slate-300 space-y-1">
+              <p className="font-bold text-white">
+                Page de paiement sécurisée SasPay
+              </p>
+              <p className="text-slate-400">
+                Vous choisirez votre moyen de paiement (MTN MoMo, Moov Money,
+                Celtiis, Orange Money, Wave ou Carte bancaire) sur la page
+                sécurisée SasPay, puis votre accès sera débloqué automatiquement.
+              </p>
+              <p className="text-slate-400 pt-1">
                 Compte lié : <strong className="text-slate-200">{user.email}</strong>
               </p>
             </div>
@@ -444,19 +408,16 @@ function CheckoutContent() {
               {submitting ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  Connexion à SasPay...
+                  Ouverture de SasPay...
                 </>
               ) : (
                 <>
                   <ShieldCheck className="h-5 w-5" />
-                  Payer {item ? formatFcfa(item.amountFcfa) : ""} avec SasPay
+                  Payer {item ? formatFcfa(item.amountFcfa) : ""} via SasPay
+                  <ExternalLink className="h-4 w-4" />
                 </>
               )}
             </button>
-
-            <p className="text-center text-xs text-slate-400">
-              Transaction sécurisée via <strong className="text-white">SasPay</strong>. Déblocage automatique immédiatement après confirmation.
-            </p>
           </form>
         )}
       </div>

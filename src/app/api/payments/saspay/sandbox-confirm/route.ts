@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
-import { fulfillPaidTransaction, isSasPaySandbox } from "@/lib/saspay";
+import { fulfillPaidTransaction, isLocalMockMode } from "@/lib/saspay";
 
 /**
- * Endpoint dédié au mode SANDBOX SasPay :
- * Permet de simuler la confirmation (ou l'annulation) d'un paiement Mobile Money
- * et déclenche exactement la même logique d'activation que le webhook de production.
+ * Endpoint uniquement actif lorsqu'aucune clé SASPAY_API_KEY n'est configurée
+ * (simulateur de développement local).
  */
 export async function POST(request: Request) {
-  if (!isSasPaySandbox()) {
+  if (!isLocalMockMode()) {
     return NextResponse.json(
-      { error: "Endpoint désactivé hors mode Sandbox." },
+      { error: "Endpoint désactivé lorsque SasPay API est connecté." },
       { status: 403 }
     );
   }
@@ -23,7 +22,7 @@ export async function POST(request: Request) {
 
   const body = await request.json();
   const reference = String(body.reference || "").trim();
-  const action = String(body.action || "confirm").toLowerCase(); // "confirm" | "cancel"
+  const action = String(body.action || "confirm").toLowerCase();
 
   const tx = await prisma.transaction.findUnique({ where: { reference } });
   if (!tx || (tx.userId !== user.id && user.role !== "ADMIN")) {
@@ -43,8 +42,8 @@ export async function POST(request: Request) {
 
   const result = await fulfillPaidTransaction(
     tx.id,
-    tx.externalReference || `SBX-OK-${tx.reference}`,
-    JSON.stringify({ mode: "sandbox", confirmedAt: new Date().toISOString() })
+    tx.externalReference || `MOCK-OK-${tx.reference}`,
+    JSON.stringify({ mode: "local_mock", confirmedAt: new Date().toISOString() })
   );
 
   return NextResponse.json({

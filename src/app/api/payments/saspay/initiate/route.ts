@@ -2,13 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  createSasPayCheckoutSession,
   generateTransactionRef,
-  initiateSasPayPayment,
-  MOBILE_OPERATORS,
-  SasPayOperator,
 } from "@/lib/saspay";
-
-const VALID_OPERATORS = new Set(MOBILE_OPERATORS.map((o) => o.id));
 
 export async function POST(request: Request) {
   try {
@@ -22,24 +18,17 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const type = String(body.type || "").toUpperCase(); // "VIP" | "SINGLE"
-    const operator = String(body.operator || "").toUpperCase() as SasPayOperator;
-    const phoneNumber = String(body.phoneNumber || "").trim();
+    const country = String(
+      body.country || process.env.SASPAY_COUNTRY || "BJ"
+    )
+      .trim()
+      .toUpperCase()
+      .slice(0, 2);
+    const phoneNumber = String(body.phoneNumber || user.phone || "").trim();
 
     if (!["VIP", "SINGLE"].includes(type)) {
       return NextResponse.json(
         { error: "Type de commande invalide." },
-        { status: 400 }
-      );
-    }
-    if (!VALID_OPERATORS.has(operator)) {
-      return NextResponse.json(
-        { error: "Opérateur Mobile Money non reconnu." },
-        { status: 400 }
-      );
-    }
-    if (phoneNumber.replace(/\D/g, "").length < 8) {
-      return NextResponse.json(
-        { error: "Veuillez saisir un numéro Mobile Money valide (8 chiffres min.)." },
         { status: 400 }
       );
     }
@@ -73,7 +62,7 @@ export async function POST(request: Request) {
       });
       if (!coupon || coupon.accessType !== "SINGLE") {
         return NextResponse.json(
-          { error: "Coupon Match Unique introuvable." },
+          { error: "Match Unique introuvable." },
           { status: 404 }
         );
       }
@@ -83,7 +72,7 @@ export async function POST(request: Request) {
       });
       if (alreadyOwned) {
         return NextResponse.json(
-          { error: "Vous avez déjà débloqué ce coupon !" },
+          { error: "Vous avez déjà débloqué ce match !" },
           { status: 409 }
         );
       }
@@ -94,10 +83,14 @@ export async function POST(request: Request) {
     }
 
     const reference = generateTransactionRef();
-    const currency = process.env.SASPAY_CURRENCY || "XOF";
-    const appUrl = (
-      process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
-    ).replace(/\/+$/, "");
+    const currency = (process.env.SASPAY_CURRENCY || "XOF").toUpperCase();
+
+    // Déterminer automatiquement l'URL publique du site (NEXT_PUBLIC_APP_URL ou origin de la requête)
+    const reqOrigin = new URL(request.url).origin;
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || reqOrigin).replace(
+      /\/+$/,
+      ""
+    );
 
     const transaction = await prisma.transaction.create({
       data: {
@@ -109,35 +102,40 @@ export async function POST(request: Request) {
         amountFcfa,
         currency,
         provider: "SASPAY",
-        operator,
-        phoneNumber,
+        operator: country || "SASPAY_CHECKOUT",
+        phoneNumber: phoneNumber || "SasPay Checkout",
         status: "PENDING",
       },
     });
 
-    // Mettre à jour le numéro de téléphone du profil si vide
-    if (!user.phone) {
+    if (phoneNumber && !user.phone) {
       await prisma.user.update({
         where: { id: user.id },
         data: { phone: phoneNumber },
       });
     }
 
-    const gateway = await initiateSasPayPayment({
+    const gateway = await createSasPayCheckoutSession({
       reference,
       amountFcfa,
       currency,
-      operator,
-      phoneNumber,
+      country,
       description,
       customerEmail: user.email,
-      callbackUrl: `${appUrl}/api/payments/saspay/webhook`,
-      returnUrl: `${appUrl}/compte?paid=${reference}`,
+      customerName: user.name,
+      customerPhone: phoneNumber || undefined,
+      returnUrl: `${appUrl}/checkout/retour?ref=${encodeURIComponent(reference)}`,
+      metadata: {
+        user_id: user.id,
+        order_type: type,
+        vip_plan_id: vipPlanId,
+        coupon_id: couponId,
+      },
     });
 
     await prisma.transaction.update({
       where: { id: transaction.id },
-      data: { externalReference: gateway.externalReference },
+      data: { externalReference: gateway.sessionId },
     });
 
     return NextResponse.json({
@@ -146,8 +144,6 @@ export async function POST(request: Request) {
         reference: transaction.reference,
         amountFcfa: transaction.amountFcfa,
         currency: transaction.currency,
-        operator: transaction.operator,
-        phoneNumber: transaction.phoneNumber,
         status: transaction.status,
       },
       gateway,
@@ -159,7 +155,7 @@ export async function POST(request: Request) {
         error:
           err instanceof Error
             ? err.message
-            : "Impossible d'initier le paiement SasPay.",
+            : "Impossible d'initier la session de paiement SasPay.",
       },
       { status: 500 }
     );
