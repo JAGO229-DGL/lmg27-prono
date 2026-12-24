@@ -15,12 +15,46 @@ import {
  *   - transaction.failed
  *   - transaction.cancelled
  */
+export async function GET() {
+  return NextResponse.json({
+    ok: true,
+    service: "lmg27-prono-saspay-webhook",
+  });
+}
+
+export async function HEAD() {
+  return new NextResponse(null, { status: 200 });
+}
+
 export async function POST(request: Request) {
   try {
     const rawBody = await request.text();
     const signature = request.headers.get("x-webhook-signature");
     const timestamp = request.headers.get("x-webhook-timestamp");
     const eventHeader = request.headers.get("x-webhook-event");
+
+    // Probe de disponibilité envoyé par SasPay à la création de l'endpoint
+    if (!rawBody.trim()) {
+      return NextResponse.json({ received: true, ok: true });
+    }
+
+    let parsedProbe: { event?: string } = {};
+    try {
+      parsedProbe = JSON.parse(rawBody) as { event?: string };
+    } catch {
+      return NextResponse.json({ error: "JSON invalide." }, { status: 400 });
+    }
+
+    const probeEvent = String(
+      parsedProbe.event || eventHeader || ""
+    ).toLowerCase();
+
+    if (
+      probeEvent === "webhook.test" &&
+      !(process.env.SASPAY_WEBHOOK_SECRET || "").trim()
+    ) {
+      return NextResponse.json({ received: true, test: true });
+    }
 
     if (!verifySasPayWebhookSignature(rawBody, signature, timestamp)) {
       return NextResponse.json(
@@ -29,7 +63,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const payload = JSON.parse(rawBody) as {
+    const payload = parsedProbe as {
       event?: string;
       data?: {
         id?: string;
