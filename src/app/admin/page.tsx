@@ -892,7 +892,11 @@ export default function AdminPage() {
                           </p>
                         </td>
                         <td className="px-5 py-3.5 text-xs">
-                          {active ? (
+                          {u.role === "ADMIN" ? (
+                            <span className="text-albiceleste-300 font-bold">
+                              Administrateur
+                            </span>
+                          ) : active ? (
                             <span className="text-vip-300 font-bold">
                               VIP jusqu&apos;au {formatDateFr(u.vipExpiresAt)}
                             </span>
@@ -901,34 +905,40 @@ export default function AdminPage() {
                           )}
                         </td>
                         <td className="px-5 py-3.5">
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            <button
-                              onClick={() => grantVipDays(u.id, 7)}
-                              className="rounded-lg bg-vip-400/15 border border-vip-400/35 px-2.5 py-1 text-xs font-bold text-vip-300 hover:bg-vip-400/25"
-                            >
-                              +1 Sem
-                            </button>
-                            <button
-                              onClick={() => grantVipDays(u.id, 14)}
-                              className="rounded-lg bg-vip-400/15 border border-vip-400/35 px-2.5 py-1 text-xs font-bold text-vip-300 hover:bg-vip-400/25"
-                            >
-                              +2 Sem
-                            </button>
-                            <button
-                              onClick={() => grantVipDays(u.id, 30)}
-                              className="rounded-lg bg-vip-400/15 border border-vip-400/35 px-2.5 py-1 text-xs font-bold text-vip-300 hover:bg-vip-400/25"
-                            >
-                              +1 Mois
-                            </button>
-                            {active && u.role !== "ADMIN" && (
+                          {u.role === "ADMIN" ? (
+                            <div className="text-right text-xs text-slate-500">
+                              Accès gestion
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap justify-end gap-1.5">
                               <button
-                                onClick={() => grantVipDays(u.id, 0)}
-                                className="rounded-lg bg-rose-500/15 border border-rose-400/35 px-2.5 py-1 text-xs font-bold text-rose-300 hover:bg-rose-500/25"
+                                onClick={() => grantVipDays(u.id, 7)}
+                                className="rounded-lg bg-vip-400/15 border border-vip-400/35 px-2.5 py-1 text-xs font-bold text-vip-300 hover:bg-vip-400/25"
                               >
-                                Révoquer
+                                +1 Sem
                               </button>
-                            )}
-                          </div>
+                              <button
+                                onClick={() => grantVipDays(u.id, 14)}
+                                className="rounded-lg bg-vip-400/15 border border-vip-400/35 px-2.5 py-1 text-xs font-bold text-vip-300 hover:bg-vip-400/25"
+                              >
+                                +2 Sem
+                              </button>
+                              <button
+                                onClick={() => grantVipDays(u.id, 30)}
+                                className="rounded-lg bg-vip-400/15 border border-vip-400/35 px-2.5 py-1 text-xs font-bold text-vip-300 hover:bg-vip-400/25"
+                              >
+                                +1 Mois
+                              </button>
+                              {active && (
+                                <button
+                                  onClick={() => grantVipDays(u.id, 0)}
+                                  className="rounded-lg bg-rose-500/15 border border-rose-400/35 px-2.5 py-1 text-xs font-bold text-rose-300 hover:bg-rose-500/25"
+                                >
+                                  Révoquer
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );

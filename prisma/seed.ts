@@ -175,20 +175,63 @@ async function main() {
     create: {
       email: adminEmail,
       name: "LMG 27 Admin",
-      phone: "+22900000027",
+      phone: null,
       passwordHash: adminHash,
       role: "ADMIN",
-      vipExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      vipExpiresAt: null,
     },
     update: {
       role: "ADMIN",
+      vipExpiresAt: null,
     },
+  });
+
+  // Nettoyer tout ancien abonnement fictif (365j) ou faux téléphone sur le compte Admin
+  await prisma.user.updateMany({
+    where: { role: "ADMIN" },
+    data: { vipExpiresAt: null },
+  });
+  await prisma.user.updateMany({
+    where: {
+      role: "ADMIN",
+      phone: { in: ["+22900000027", "+2250700000027"] },
+    },
+    data: { phone: null },
   });
 
   const seedDemo =
     (process.env.SEED_DEMO_DATA || "true").toLowerCase() !== "false";
 
-  if (seedDemo) {
+  if (!seedDemo) {
+    // Supprimer toutes les données de test/démo en production
+    await prisma.user.deleteMany({
+      where: {
+        email: {
+          in: [
+            "membre@lmg27prono.com",
+            ...(adminEmail !== "admin@lmg27prono.com"
+              ? ["admin@lmg27prono.com"]
+              : []),
+          ],
+        },
+      },
+    });
+
+    await prisma.coupon.deleteMany({
+      where: {
+        bookmakerCode: {
+          in: [
+            "LMG27-UCL4",
+            "LMG27-PL1K",
+            "LMG27-LIGA",
+            "LMG27-LIGA5",
+            "LMG27-FREE",
+            "LMG27-WIN27",
+          ],
+        },
+      },
+    });
+  } else {
     const memberHash = await bcrypt.hash("Membre27!", 10);
     await prisma.user.upsert({
       where: { email: "membre@lmg27prono.com" },

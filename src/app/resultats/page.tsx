@@ -29,7 +29,7 @@ export default async function ResultatsPage() {
   const lostCoupons = settledCoupons.filter((c) => c.status === "LOST");
   const totalSettled = settledCoupons.length;
   const winRate =
-    totalSettled > 0 ? Math.round((wonCoupons.length / totalSettled) * 100) : 84;
+    totalSettled > 0 ? Math.round((wonCoupons.length / totalSettled) * 100) : 0;
 
   const avgWonOdd =
     wonCoupons.length > 0
@@ -39,7 +39,7 @@ export default async function ResultatsPage() {
             0
           ) / wonCoupons.length
         ).toFixed(2)
-      : "3.20";
+      : "—";
 
   const wonCards: CouponDTO[] = wonCoupons.map((c) => ({
     id: c.id,

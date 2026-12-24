@@ -144,7 +144,9 @@ export function Navbar({
                   href="/compte"
                   className="inline-flex items-center gap-2 rounded-xl border border-albiceleste-400/25 bg-stadium-800/90 px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:border-albiceleste-400/50 transition"
                 >
-                  {user.isVip ? (
+                  {user.role === "ADMIN" ? (
+                    <ShieldCheck className="h-4 w-4 text-albiceleste-400" />
+                  ) : user.isVip ? (
                     <Crown className="h-4 w-4 text-vip-400" />
                   ) : (
                     <User className="h-4 w-4 text-albiceleste-400" />
@@ -152,7 +154,7 @@ export function Navbar({
                   <span className="max-w-[90px] sm:max-w-[120px] truncate">
                     {user.name}
                   </span>
-                  {user.isVip && (
+                  {user.role !== "ADMIN" && user.isVip && (
                     <span className="rounded bg-vip-400/20 px-1.5 py-0.5 text-[10px] font-bold text-vip-300">
                       VIP
                     </span>

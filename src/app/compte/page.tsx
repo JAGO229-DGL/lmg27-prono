@@ -75,15 +75,24 @@ export default function ComptePage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 space-y-10">
-      {/* Carte Profil & Statut VIP */}
+      {/* Carte Profil & Statut */}
       <div
         className={`rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6 ${
-          user.isVip ? "stadium-card-vip shadow-glow-vip" : "stadium-card"
+          user.role === "ADMIN"
+            ? "stadium-card border-albiceleste-400/40"
+            : user.isVip
+              ? "stadium-card-vip shadow-glow-vip"
+              : "stadium-card"
         }`}
       >
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            {user.isVip ? (
+            {user.role === "ADMIN" ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-albiceleste-500/20 border border-albiceleste-400/40 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-albiceleste-300">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Administrateur
+              </span>
+            ) : user.isVip ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-vip-400/20 border border-vip-400/40 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-vip-300">
                 <Crown className="h-3.5 w-3.5" />
                 Membre VIP Actif
@@ -92,15 +101,6 @@ export default function ComptePage() {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-300">
                 Membre Standard
               </span>
-            )}
-            {user.role === "ADMIN" && (
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-1 rounded-full bg-albiceleste-500/20 border border-albiceleste-400/40 px-3 py-1 text-xs font-bold text-albiceleste-300 hover:bg-albiceleste-500/30"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Ouvrir Admin
-              </Link>
             )}
           </div>
 
@@ -113,7 +113,24 @@ export default function ComptePage() {
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-stadium-950/85 p-5 min-w-[260px] space-y-2">
-          {user.isVip ? (
+          {user.role === "ADMIN" ? (
+            <>
+              <p className="text-xs font-bold uppercase tracking-wider text-albiceleste-300 flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4" />
+                Gestion LMG 27 Prono
+              </p>
+              <p className="text-sm text-slate-300">
+                Compte administrateur (sans abonnement VIP). Gérez vos coupons, membres et paiements SasPay.
+              </p>
+              <Link
+                href="/admin"
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-albiceleste-400 py-2.5 text-xs font-extrabold text-stadium-950 hover:bg-albiceleste-300 transition"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Ouvrir l&apos;Espace Admin
+              </Link>
+            </>
+          ) : user.isVip ? (
             <>
               <p className="text-xs font-bold uppercase tracking-wider text-vip-300 flex items-center gap-1.5">
                 <Calendar className="h-4 w-4" />
