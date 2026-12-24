@@ -2,10 +2,11 @@ import crypto from "crypto";
 import { prisma } from "./prisma";
 
 export type SasPayOperator =
-  | "WAVE"
-  | "ORANGE_MONEY"
   | "MTN_MOMO"
-  | "MOOV_MONEY";
+  | "MOOV_MONEY"
+  | "CELTIIS_CASH"
+  | "ORANGE_MONEY"
+  | "WAVE";
 
 export const MOBILE_OPERATORS: {
   id: SasPayOperator;
@@ -15,22 +16,6 @@ export const MOBILE_OPERATORS: {
   badgeBg: string;
   hint: string;
 }[] = [
-  {
-    id: "WAVE",
-    name: "Wave Mobile Money",
-    shortName: "Wave",
-    accent: "#1DC4FF",
-    badgeBg: "bg-sky-500/15 border-sky-400/40 text-sky-300",
-    hint: "Validation instantanée depuis l'app Wave",
-  },
-  {
-    id: "ORANGE_MONEY",
-    name: "Orange Money",
-    shortName: "Orange Money",
-    accent: "#FF7900",
-    badgeBg: "bg-orange-500/15 border-orange-400/40 text-orange-300",
-    hint: "Validation par code OTP ou USSD",
-  },
   {
     id: "MTN_MOMO",
     name: "MTN MoMo",
@@ -46,6 +31,30 @@ export const MOBILE_OPERATORS: {
     accent: "#0066CC",
     badgeBg: "bg-blue-500/15 border-blue-400/40 text-blue-300",
     hint: "Confirmation rapide par menu USSD",
+  },
+  {
+    id: "CELTIIS_CASH",
+    name: "Celtiis Cash",
+    shortName: "Celtiis Cash",
+    accent: "#00B894",
+    badgeBg: "bg-emerald-500/15 border-emerald-400/40 text-emerald-300",
+    hint: "Paiement instantané Celtiis",
+  },
+  {
+    id: "ORANGE_MONEY",
+    name: "Orange Money",
+    shortName: "Orange Money",
+    accent: "#FF7900",
+    badgeBg: "bg-orange-500/15 border-orange-400/40 text-orange-300",
+    hint: "Validation par code OTP ou USSD",
+  },
+  {
+    id: "WAVE",
+    name: "Wave Mobile Money",
+    shortName: "Wave",
+    accent: "#1DC4FF",
+    badgeBg: "bg-sky-500/15 border-sky-400/40 text-sky-300",
+    hint: "Validation instantanée depuis l'app Wave",
   },
 ];
 

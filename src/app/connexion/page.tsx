@@ -2,7 +2,7 @@
 
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Mail, Lock, User, Phone, ArrowRight, ShieldCheck } from "lucide-react";
+import { Mail, Lock, User, Phone, ArrowRight } from "lucide-react";
 
 function ConnexionForm() {
   const router = useRouter();
@@ -196,21 +196,6 @@ function ConnexionForm() {
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
-
-        <div className="rounded-2xl border border-albiceleste-400/20 bg-stadium-950/80 p-3.5 text-xs text-slate-400 space-y-1">
-          <p className="font-bold text-albiceleste-300 flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4" />
-            Comptes de démonstration locaux
-          </p>
-          <p>
-            Admin : <code className="text-slate-200">admin@lmg27prono.com</code> /{" "}
-            <code className="text-slate-200">AdminLMG27!</code>
-          </p>
-          <p>
-            Membre : <code className="text-slate-200">membre@lmg27prono.com</code> /{" "}
-            <code className="text-slate-200">Membre27!</code>
-          </p>
-        </div>
       </div>
     </div>
   );

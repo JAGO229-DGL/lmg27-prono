@@ -97,6 +97,12 @@ export default function AdminPage() {
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
 
+  // Sécurité Admin (changement email / mot de passe)
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [savingSecurity, setSavingSecurity] = useState(false);
+
   const loadAll = useCallback(async () => {
     const ovRes = await fetch("/api/admin/overview");
     if (ovRes.status === 401 || ovRes.status === 403) {
@@ -258,6 +264,33 @@ export default function AdminPage() {
       router.refresh();
     } else {
       notify("err", "Erreur lors de l'enregistrement.");
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingSecurity(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          ...(newAdminEmail.trim() ? { newEmail: newAdminEmail.trim() } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify("err", data.error || "Erreur lors de la mise à jour.");
+      } else {
+        notify("ok", "Identifiants Admin mis à jour avec succès !");
+        setCurrentPassword("");
+        setNewPassword("");
+        setNewAdminEmail("");
+      }
+    } finally {
+      setSavingSecurity(false);
     }
   }
 
@@ -1040,6 +1073,70 @@ export default function AdminPage() {
               </button>
             </form>
           )}
+
+          {/* Sécurité : Changer mot de passe / email Admin */}
+          <form
+            onSubmit={handleChangePassword}
+            className="stadium-card rounded-3xl p-6 space-y-4 lg:col-span-2"
+          >
+            <h2 className="font-display text-2xl font-extrabold uppercase text-white">
+              Sécurité du compte Admin
+            </h2>
+            <p className="text-xs text-slate-400">
+              Changez votre mot de passe par défaut avant de partager le site à votre communauté.
+            </p>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
+                  Nouvel email Admin (optionnel)
+                </label>
+                <input
+                  type="email"
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder="Laisser vide pour garder l'actuel"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
+                  Mot de passe actuel *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
+                  Nouveau mot de passe (8 car. min.) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={savingSecurity}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-vip-400 px-6 py-3 text-sm font-extrabold text-stadium-950 hover:bg-vip-300 disabled:opacity-60 transition"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {savingSecurity
+                ? "Mise à jour..."
+                : "Mettre à jour mes identifiants Admin"}
+            </button>
+          </form>
         </div>
       )}
     </div>

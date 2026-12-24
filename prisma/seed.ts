@@ -161,34 +161,48 @@ async function main() {
     });
   }
 
-  // 3. Comptes Admin et Membre de démonstration
-  const adminHash = await bcrypt.hash("AdminLMG27!", 10);
+  // 3. Compte Admin (configurable via ADMIN_EMAIL / ADMIN_PASSWORD dans Render)
+  const adminEmail = (
+    process.env.ADMIN_EMAIL || "admin@lmg27prono.com"
+  )
+    .trim()
+    .toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || "AdminLMG27!";
+  const adminHash = await bcrypt.hash(adminPassword, 10);
+
   const admin = await prisma.user.upsert({
-    where: { email: "admin@lmg27prono.com" },
+    where: { email: adminEmail },
     create: {
-      email: "admin@lmg27prono.com",
+      email: adminEmail,
       name: "LMG 27 Admin",
-      phone: "+2250700000027",
+      phone: "+22900000027",
       passwordHash: adminHash,
       role: "ADMIN",
       vipExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
     },
-    update: {},
+    update: {
+      role: "ADMIN",
+    },
   });
 
-  const memberHash = await bcrypt.hash("Membre27!", 10);
-  await prisma.user.upsert({
-    where: { email: "membre@lmg27prono.com" },
-    create: {
-      email: "membre@lmg27prono.com",
-      name: "Koffi Junior",
-      phone: "+2250701234567",
-      passwordHash: memberHash,
-      role: "USER",
-      vipExpiresAt: null,
-    },
-    update: {},
-  });
+  const seedDemo =
+    (process.env.SEED_DEMO_DATA || "true").toLowerCase() !== "false";
+
+  if (seedDemo) {
+    const memberHash = await bcrypt.hash("Membre27!", 10);
+    await prisma.user.upsert({
+      where: { email: "membre@lmg27prono.com" },
+      create: {
+        email: "membre@lmg27prono.com",
+        name: "Koffi Junior",
+        phone: "+2290100000000",
+        passwordHash: memberHash,
+        role: "USER",
+        vipExpiresAt: null,
+      },
+      update: {},
+    });
+  }
 
   // Mettre tous les matchs uniques existants à 1 000 FCFA
   await prisma.coupon.updateMany({
@@ -196,9 +210,9 @@ async function main() {
     data: { priceFcfa: 1000 },
   });
 
-  // 4. Coupons de démonstration si base vide
+  // 4. Coupons de démonstration si base vide et SEED_DEMO_DATA != false
   const existingCount = await prisma.coupon.count();
-  if (existingCount === 0) {
+  if (seedDemo && existingCount === 0) {
     const now = Date.now();
     const hour = 60 * 60 * 1000;
 

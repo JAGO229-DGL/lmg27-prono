@@ -60,7 +60,7 @@ function CheckoutContent() {
   const [item, setItem] = useState<CheckoutItem | null>(null);
   const [loadingPage, setLoadingPage] = useState(true);
 
-  const [operator, setOperator] = useState<SasPayOperator>("WAVE");
+  const [operator, setOperator] = useState<SasPayOperator>("MTN_MOMO");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
