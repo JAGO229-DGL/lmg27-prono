@@ -19,9 +19,40 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL || "https://lmg27prono.com"
+  ),
   title: "LMG 27 Prono — Pronostics Sportifs, Matchs Uniques & VIP",
   description:
-    "Pronostics gratuits du jour, matchs uniques à 1 000 FCFA et abonnements VIP tout inclus sur LMG 27 Prono. Paiement instantané propulsé par SasPay.",
+    "Pronostics gratuits du jour, matchs uniques à 1 000 FCFA et abonnements VIP tout inclus sur LMG 27 Prono.",
+  icons: {
+    icon: "/images/lmg27-jersey.jpg",
+    apple: "/images/lmg27-jersey.jpg",
+  },
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    url: "https://lmg27prono.com",
+    siteName: "LMG 27 Prono",
+    title: "LMG 27 Prono — Pronostics Sportifs, Matchs Uniques & VIP",
+    description:
+      "Pronostics gratuits du jour, matchs uniques à 1 000 FCFA et abonnements VIP tout inclus (1 sem, 2 sem, 1 mois).",
+    images: [
+      {
+        url: "/images/lmg27-jersey.jpg",
+        width: 960,
+        height: 1280,
+        alt: "LMG 27 Prono — Pronostics Sportifs Officiels",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "LMG 27 Prono — Pronostics Sportifs & VIP",
+    description:
+      "Pronostics gratuits du jour, matchs uniques à 1 000 FCFA et abonnements VIP tout inclus.",
+    images: ["/images/lmg27-jersey.jpg"],
+  },
 };
 
 export const dynamic = "force-dynamic";
