@@ -17,12 +17,22 @@ import {
   Banknote,
   Save,
   Image as ImageIcon,
+  Mail,
 } from "lucide-react";
 import { formatDateFr, formatFcfa } from "@/lib/plans";
 import type { CouponDTO } from "@/components/CouponCard";
 import type { PublicSiteSettings } from "@/lib/settings";
 
-type TabKey = "publish" | "coupons" | "payments" | "settings";
+type TabKey = "publish" | "coupons" | "payments" | "support" | "settings";
+
+interface SupportRow {
+  id: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: string;
+  createdAt: string;
+}
 
 interface OverviewData {
   saspayMode: string;
@@ -76,6 +86,7 @@ export default function AdminPage() {
   const [coupons, setCoupons] = useState<CouponDTO[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
+  const [supportMessages, setSupportMessages] = useState<SupportRow[]>([]);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     msg: string;
@@ -110,17 +121,21 @@ export default function AdminPage() {
       return;
     }
 
-    const [ovData, cRes, pRes, sRes] = await Promise.all([
+    const [ovData, cRes, pRes, sRes, supRes] = await Promise.all([
       ovRes.json(),
       fetch("/api/coupons"),
       fetch("/api/plans"),
       fetch("/api/settings"),
+      fetch("/api/support"),
     ]);
 
     setOverview(ovData);
     setCoupons((await cRes.json()).coupons || []);
     setPlans((await pRes.json()).plans || []);
     setSettings((await sRes.json()).settings || null);
+    if (supRes.ok) {
+      setSupportMessages((await supRes.json()).messages || []);
+    }
     setLoading(false);
   }, [router]);
 
@@ -264,6 +279,28 @@ export default function AdminPage() {
       router.refresh();
     } else {
       notify("err", "Erreur lors de l'enregistrement.");
+    }
+  }
+
+  async function toggleSupportStatus(id: string, status: "OPEN" | "RESOLVED") {
+    const res = await fetch("/api/support", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    if (res.ok) {
+      notify("ok", status === "RESOLVED" ? "Demande marquée traitée." : "Demande rouverte.");
+      await loadAll();
+    }
+  }
+
+  async function deleteSupportMsg(id: string) {
+    const res = await fetch(`/api/support?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      notify("ok", "Message supprimé.");
+      await loadAll();
     }
   }
 
@@ -411,6 +448,11 @@ export default function AdminPage() {
             key: "payments",
             label: `Paiements & Membres (${overview.transactions.length})`,
             icon: Users,
+          },
+          {
+            key: "support",
+            label: `Support (${supportMessages.filter((m) => m.status === "OPEN").length})`,
+            icon: Mail,
           },
           { key: "settings", label: "Tarifs VIP & Paramètres", icon: Settings },
         ].map((t) => (
@@ -950,7 +992,86 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* ONGLET 4 : TARIFS VIP & LIENS WHATSAPP / TELEGRAM */}
+      {/* ONGLET SUPPORT */}
+      {tab === "support" && (
+        <div className="stadium-card rounded-3xl overflow-hidden">
+          <div className="border-b border-white/10 px-6 py-4 flex items-center justify-between">
+            <h2 className="font-display text-2xl font-extrabold uppercase text-white">
+              Messages du Support Email ({supportMessages.length})
+            </h2>
+          </div>
+          {supportMessages.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-400">
+              Aucun message client pour le moment.
+            </p>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {supportMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-white/[0.02]"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          msg.status === "OPEN"
+                            ? "bg-vip-400/20 text-vip-300 border border-vip-400/35"
+                            : "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"
+                        }`}
+                      >
+                        {msg.status === "OPEN" ? "Nouveau" : "Traité ✓"}
+                      </span>
+                      <span className="font-bold text-white text-sm">
+                        {msg.subject}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        · {formatDateFr(msg.createdAt)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-albiceleste-300 font-semibold">
+                      De : {msg.email}
+                    </p>
+                    <p className="text-sm text-slate-300 whitespace-pre-wrap">
+                      {msg.message}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                      href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: ${msg.subject} — LMG 27 Prono`)}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-albiceleste-500/20 border border-albiceleste-400/35 px-3 py-1.5 text-xs font-bold text-albiceleste-200 hover:bg-albiceleste-500/30"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      Répondre
+                    </a>
+                    <button
+                      onClick={() =>
+                        toggleSupportStatus(
+                          msg.id,
+                          msg.status === "OPEN" ? "RESOLVED" : "OPEN"
+                        )
+                      }
+                      className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+                    >
+                      {msg.status === "OPEN" ? "Marquer traité" : "Rouvrir"}
+                    </button>
+                    <button
+                      onClick={() => deleteSupportMsg(msg.id)}
+                      title="Supprimer"
+                      className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/25"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ONGLET 4 : TARIFS VIP & PARAMÈTRES */}
       {tab === "settings" && (
         <div className="grid gap-8 lg:grid-cols-2">
           {/* Tarifs VIP */}

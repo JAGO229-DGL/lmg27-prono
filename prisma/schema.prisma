@@ -110,3 +110,13 @@ model SiteSetting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+model SupportMessage {
+  id        String   @id @default(cuid())
+  email     String
+  subject   String
+  message   String
+  status    String   @default("OPEN") // "OPEN" | "RESOLVED"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

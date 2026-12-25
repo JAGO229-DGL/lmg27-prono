@@ -3,6 +3,7 @@ import { Barlow_Condensed, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { SupportWidget } from "@/components/SupportWidget";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -91,6 +92,8 @@ export default async function RootLayout({
         <main className="flex-1">{children}</main>
 
         <Footer />
+
+        <SupportWidget />
       </body>
     </html>
   );
