@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive, requireAdmin } from "@/lib/auth";
 import { deleteCouponImages } from "@/lib/image-blur";
+import { isCouponExpired } from "@/lib/coupons";
 
 export async function GET(
   _request: Request,
@@ -47,6 +48,7 @@ export async function GET(
       bookmakerCode: isUnlocked ? coupon.bookmakerCode : null,
       kickoffAt: coupon.kickoffAt,
       isFeatured: coupon.isFeatured,
+      isExpired: isCouponExpired(coupon),
       createdAt: coupon.createdAt,
       isUnlocked,
       previewImageUrl: `/api/coupons/${coupon.id}/preview`,

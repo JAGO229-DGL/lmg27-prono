@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Crown, Ticket } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
+import { activeCouponWhere } from "@/lib/coupons";
 import { CouponsFeedClient } from "@/components/CouponsFeedClient";
 import type { CouponDTO } from "@/components/CouponCard";
 
@@ -11,7 +12,10 @@ export const dynamic = "force-dynamic";
 export default async function CouponsPage() {
   const [user, rawCoupons] = await Promise.all([
     getCurrentUser(),
-    prisma.coupon.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.coupon.findMany({
+      where: activeCouponWhere(),
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   const userIsAdmin = user?.role === "ADMIN";

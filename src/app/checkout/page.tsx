@@ -83,13 +83,19 @@ function CheckoutContent() {
           const cRes = await fetch(`/api/coupons/${couponIdParam}`);
           const cData = await cRes.json();
           if (cRes.ok && cData.coupon) {
-            setItem({
-              type: "SINGLE",
-              title: cData.coupon.title,
-              subtitle: `Match Unique · ${cData.coupon.competition} · Cote ${cData.coupon.odds}`,
-              amountFcfa: cData.coupon.priceFcfa,
-              couponId: cData.coupon.id,
-            });
+            if (cData.coupon.status !== "PENDING" || cData.coupon.isExpired) {
+              setError(
+                "Ce match a déjà commencé ou est terminé : il a été retiré de la vente automatiquement."
+              );
+            } else {
+              setItem({
+                type: "SINGLE",
+                title: cData.coupon.title,
+                subtitle: `Match Unique · ${cData.coupon.competition} · Cote ${cData.coupon.odds}`,
+                amountFcfa: cData.coupon.priceFcfa,
+                couponId: cData.coupon.id,
+              });
+            }
           } else {
             setError("Match introuvable.");
           }

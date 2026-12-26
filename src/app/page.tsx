@@ -12,6 +12,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
 import { getSiteSettings } from "@/lib/settings";
+import { activeCouponWhere } from "@/lib/coupons";
 import { VipPlansGrid } from "@/components/VipPlansGrid";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +26,11 @@ export default async function HomePage() {
       orderBy: { sortOrder: "asc" },
     }),
     Promise.all([
-      prisma.coupon.count({ where: { status: "PENDING", accessType: "FREE" } }),
+      prisma.coupon.count({ where: activeCouponWhere({ accessType: "FREE" }) }),
       prisma.coupon.count({
-        where: { status: "PENDING", accessType: "SINGLE" },
+        where: activeCouponWhere({ accessType: "SINGLE" }),
       }),
-      prisma.coupon.count({ where: { status: "PENDING", accessType: "VIP" } }),
+      prisma.coupon.count({ where: activeCouponWhere({ accessType: "VIP" }) }),
     ]),
   ]);
 

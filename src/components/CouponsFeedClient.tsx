@@ -24,6 +24,7 @@ export function CouponsFeedClient({
     }
     return "free";
   });
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     if (tabParam === "single" || tabParam === "vip" || tabParam === "free") {
@@ -31,9 +32,22 @@ export function CouponsFeedClient({
     }
   }, [tabParam]);
 
+  // Retire automatiquement tout coupon dès que l'heure du coup d'envoi est atteinte
+  useEffect(() => {
+    const id = setInterval(() => setNowTs(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+
   const activeCoupons = useMemo(
-    () => coupons.filter((c) => c.status === "PENDING"),
-    [coupons]
+    () =>
+      coupons.filter((c) => {
+        if (c.status !== "PENDING") return false;
+        if (c.kickoffAt && new Date(c.kickoffAt).getTime() <= nowTs) {
+          return false;
+        }
+        return true;
+      }),
+    [coupons, nowTs]
   );
 
   const freeList = useMemo(

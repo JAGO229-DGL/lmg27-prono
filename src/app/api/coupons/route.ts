@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive, requireAdmin } from "@/lib/auth";
 import { saveCouponScreenshot } from "@/lib/image-blur";
+import { isCouponExpired } from "@/lib/coupons";
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type"); // VIP | SINGLE | FREE
     const status = searchParams.get("status"); // PENDING | WON | LOST
+    const includeExpired = searchParams.get("includeExpired") === "true";
 
     const user = await getCurrentUser();
     const userIsAdmin = user?.role === "ADMIN";
@@ -34,7 +36,12 @@ export async function GET(request: Request) {
       orderBy: [{ createdAt: "desc" }],
     });
 
-    const data = coupons.map((c) => {
+    const visibleCoupons =
+      userIsAdmin && includeExpired
+        ? coupons
+        : coupons.filter((c) => !isCouponExpired(c));
+
+    const data = visibleCoupons.map((c) => {
       const isUnlocked =
         userIsAdmin ||
         c.accessType === "FREE" ||
@@ -56,6 +63,7 @@ export async function GET(request: Request) {
         bookmakerCode: isUnlocked ? c.bookmakerCode : null,
         kickoffAt: c.kickoffAt,
         isFeatured: c.isFeatured,
+        isExpired: isCouponExpired(c),
         createdAt: c.createdAt,
         isUnlocked,
         previewImageUrl: `/api/coupons/${c.id}/preview`,

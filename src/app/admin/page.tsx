@@ -83,7 +83,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState<TabKey>("publish");
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<OverviewData | null>(null);
-  const [coupons, setCoupons] = useState<CouponDTO[]>([]);
+  const [coupons, setCoupons] = useState<(CouponDTO & { isExpired?: boolean })[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
   const [supportMessages, setSupportMessages] = useState<SupportRow[]>([]);
@@ -123,7 +123,7 @@ export default function AdminPage() {
 
     const [ovData, cRes, pRes, sRes, supRes] = await Promise.all([
       ovRes.json(),
-      fetch("/api/coupons"),
+      fetch("/api/coupons?includeExpired=true"),
       fetch("/api/plans"),
       fetch("/api/settings"),
       fetch("/api/support"),
@@ -225,6 +225,22 @@ export default function AdminPage() {
     const res = await fetch(`/api/coupons/${id}`, { method: "DELETE" });
     if (res.ok) {
       notify("ok", "Coupon supprimé.");
+      await loadAll();
+    }
+  }
+
+  async function deleteExpiredCoupons() {
+    if (
+      !confirm(
+        "Supprimer définitivement tous les coupons en cours dont le match a déjà commencé ?"
+      )
+    ) {
+      return;
+    }
+    const res = await fetch("/api/coupons/expired", { method: "DELETE" });
+    if (res.ok) {
+      const d = await res.json();
+      notify("ok", `${d.deletedCount || 0} coupon(s) expiré(s) supprimé(s).`);
       await loadAll();
     }
   }
@@ -660,15 +676,19 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Heure du coup d&apos;envoi (optionnel)
+                <label className="block text-xs font-bold uppercase text-albiceleste-300 mb-1">
+                  Heure du coup d&apos;envoi * (disparition auto)
                 </label>
                 <input
                   type="datetime-local"
+                  required
                   value={kickoffAt}
                   onChange={(e) => setKickoffAt(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  className="w-full rounded-xl border border-albiceleste-400/40 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
                 />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Dès cette heure, le coupon est retiré automatiquement de la vente.
+                </p>
               </div>
 
               <div className="sm:col-span-2">
@@ -719,6 +739,20 @@ export default function AdminPage() {
       {/* ONGLET 2 : LISTE & GESTION DES COUPONS */}
       {tab === "coupons" && (
         <div className="stadium-card rounded-3xl overflow-hidden">
+          {coupons.some((c) => c.isExpired) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-400/25 bg-amber-500/10 px-5 py-3">
+              <p className="text-xs font-semibold text-amber-200">
+                {coupons.filter((c) => c.isExpired).length} coupon(s) ont atteint l&apos;heure du coup d&apos;envoi et ont été automatiquement retirés du site public. Vous pouvez les marquer Validé/Perdu ou les supprimer.
+              </p>
+              <button
+                onClick={deleteExpiredCoupons}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 px-3.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/30 transition"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Supprimer les expirés
+              </button>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-white/10 bg-stadium-950/70 text-xs uppercase tracking-wider text-slate-400">
@@ -773,14 +807,18 @@ export default function AdminPage() {
                             ? "bg-emerald-500/15 text-emerald-300"
                             : c.status === "LOST"
                               ? "bg-rose-500/15 text-rose-300"
-                              : "bg-sky-500/15 text-sky-300"
+                              : c.isExpired
+                                ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
+                                : "bg-sky-500/15 text-sky-300"
                         }`}
                       >
                         {c.status === "WON"
                           ? "Validé ✓"
                           : c.status === "LOST"
                             ? "Perdu"
-                            : "En cours"}
+                            : c.isExpired
+                              ? "Match commencé (retiré)"
+                              : "En cours"}
                       </span>
                     </td>
                     <td className="px-5 py-4">

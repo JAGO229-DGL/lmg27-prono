@@ -5,6 +5,7 @@ import {
   createSasPayCheckoutSession,
   generateTransactionRef,
 } from "@/lib/saspay";
+import { isCouponExpired } from "@/lib/coupons";
 
 export async function POST(request: Request) {
   try {
@@ -64,6 +65,16 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: "Match Unique introuvable." },
           { status: 404 }
+        );
+      }
+
+      if (coupon.status !== "PENDING" || isCouponExpired(coupon)) {
+        return NextResponse.json(
+          {
+            error:
+              "Ce match a déjà commencé ou est terminé — il n'est plus disponible à l'achat.",
+          },
+          { status: 410 }
         );
       }
 

@@ -6,6 +6,7 @@ import { Footer } from "@/components/Footer";
 import { SupportWidget } from "@/components/SupportWidget";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { activeCouponWhere } from "@/lib/coupons";
 
 const barlowCondensed = Barlow_Condensed({
   subsets: ["latin"],
@@ -65,7 +66,7 @@ export default async function RootLayout({
 }>) {
   const [user, activeMatchesCount] = await Promise.all([
     getCurrentUser(),
-    prisma.coupon.count({ where: { status: "PENDING" } }),
+    prisma.coupon.count({ where: activeCouponWhere() }),
   ]);
 
   const navUser = user
