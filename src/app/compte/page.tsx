@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Calendar,
   ArrowRight,
+  MessageSquare,
 } from "lucide-react";
 import { CouponCard, type CouponDTO } from "@/components/CouponCard";
 import { formatDateFr, formatFcfa } from "@/lib/plans";
@@ -129,6 +130,13 @@ export default function ComptePage() {
                 <ShieldCheck className="h-4 w-4" />
                 Ouvrir l&apos;Espace Admin
               </Link>
+              <Link
+                href="/chat-vip"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-vip-400/40 bg-vip-400/15 py-2 text-xs font-bold text-vip-300 hover:bg-vip-400/25 transition"
+              >
+                <MessageSquare className="h-4 w-4" />
+                Répondre dans le Chat VIP
+              </Link>
             </>
           ) : user.isVip ? (
             <>
@@ -143,8 +151,15 @@ export default function ComptePage() {
                 Valable jusqu&apos;au {formatDateFr(user.vipExpiresAt)}
               </p>
               <Link
+                href="/chat-vip"
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-vip-300 to-vip-500 py-2.5 text-xs font-extrabold text-stadium-950 hover:brightness-105 transition"
+              >
+                <MessageSquare className="h-4 w-4" />
+                Accéder au Chat Privé VIP
+              </Link>
+              <Link
                 href="/vip"
-                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-vip-300 hover:underline"
+                className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-vip-300 hover:underline"
               >
                 Prolonger mon abonnement <ArrowRight className="h-3.5 w-3.5" />
               </Link>

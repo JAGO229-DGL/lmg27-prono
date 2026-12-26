@@ -22,6 +22,7 @@ import {
   X,
   Trophy,
   Clock,
+  MessageSquare,
 } from "lucide-react";
 import { formatDateFr, formatFcfa, formatShortDateFr } from "@/lib/plans";
 import type { CouponDTO } from "@/components/CouponCard";
@@ -483,6 +484,13 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/chat-vip"
+            className="inline-flex items-center gap-1.5 rounded-full border border-vip-400/40 bg-vip-400/15 px-4 py-1.5 text-xs font-bold text-vip-300 hover:bg-vip-400/25 transition"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            Ouvrir le Chat VIP
+          </Link>
           <Link
             href="/resultats"
             className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-4 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition"

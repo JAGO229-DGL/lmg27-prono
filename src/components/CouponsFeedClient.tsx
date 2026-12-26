@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Crown, Flame, Sparkles, ArrowRight } from "lucide-react";
+import { Crown, Flame, Sparkles, ArrowRight, MessageSquare } from "lucide-react";
 import { CouponCard, type CouponDTO } from "./CouponCard";
 
 type CategoryTab = "free" | "single" | "vip";
@@ -237,9 +237,18 @@ export function CouponsFeedClient({
                 <h2 className="font-display text-3xl font-extrabold uppercase text-white">
                   Vos Tickets VIP ({vipList.length})
                 </h2>
-                <span className="rounded-full bg-vip-400/20 border border-vip-400/40 px-3 py-1 text-xs font-bold text-vip-300">
-                  Accès VIP Actif
-                </span>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/chat-vip"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-vip-400 px-3.5 py-1 text-xs font-extrabold text-stadium-950 hover:bg-vip-300 transition"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Ouvrir le Chat VIP
+                  </Link>
+                  <span className="rounded-full bg-vip-400/20 border border-vip-400/40 px-3 py-1 text-xs font-bold text-vip-300">
+                    Accès VIP Actif
+                  </span>
+                </div>
               </div>
               <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {vipList.map((c) => (

@@ -21,6 +21,7 @@ model User {
   purchases    CouponPurchase[]
   transactions Transaction[]
   coupons      Coupon[]         @relation("AdminCoupons")
+  vipMessages  VipChatMessage[]
 }
 
 model VipPlan {
@@ -133,4 +134,16 @@ model ResultProof {
   dateLabel String   @default("Aujourd'hui")
   imageFile String
   createdAt DateTime @default(now())
+}
+
+model VipChatMessage {
+  id        String           @id @default(cuid())
+  userId    String
+  content   String
+  replyToId String?
+  createdAt DateTime         @default(now())
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replyTo   VipChatMessage?  @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   VipChatMessage[] @relation("ChatReplies")
 }

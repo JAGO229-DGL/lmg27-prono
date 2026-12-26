@@ -75,6 +75,12 @@ export function Footer() {
                 >
                   Résultats
                 </Link>
+                <Link
+                  href="/chat-vip"
+                  className="text-vip-300 hover:text-vip-200 transition"
+                >
+                  Chat VIP
+                </Link>
               </div>
             </div>
 

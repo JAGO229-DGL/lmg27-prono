@@ -11,6 +11,7 @@ import {
   Home,
   BarChart3,
   Radio,
+  MessageSquare,
 } from "lucide-react";
 
 interface NavUser {
@@ -41,6 +42,7 @@ export function Navbar({
     },
     { href: "/direct", label: "En direct", icon: Radio, isLive: true },
     { href: "/resultats", label: "Résultats", icon: BarChart3 },
+    { href: "/chat-vip", label: "Chat VIP", icon: MessageSquare, isVipLink: true },
     { href: "/compte", label: "Mon Espace", icon: User },
   ];
 
@@ -89,12 +91,16 @@ export function Navbar({
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${
                     active
                       ? link.isLive
                         ? "bg-rose-500/20 text-rose-300 border border-rose-400/40"
-                        : "bg-albiceleste-500/15 text-albiceleste-300 border border-albiceleste-400/30"
-                      : "text-slate-300 hover:bg-white/5 hover:text-white"
+                        : link.isVipLink
+                          ? "bg-vip-400/20 text-vip-300 border border-vip-400/40"
+                          : "bg-albiceleste-500/15 text-albiceleste-300 border border-albiceleste-400/30"
+                      : link.isVipLink
+                        ? "text-vip-300/90 hover:bg-vip-400/10"
+                        : "text-slate-300 hover:bg-white/5 hover:text-white"
                   }`}
                 >
                   {link.isLive ? (
@@ -194,7 +200,7 @@ export function Navbar({
         aria-label="Navigation mobile"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-albiceleste-400/20 bg-stadium-950/95 backdrop-blur-xl px-2 py-1.5"
       >
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-6 gap-0.5">
           {links.map((link) => {
             const active =
               link.href === "/"
@@ -204,17 +210,27 @@ export function Navbar({
               <Link
                 key={link.href}
                 href={link.href}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[9.5px] font-bold transition ${
                   active
                     ? link.isLive
                       ? "text-rose-300 bg-rose-500/15"
-                      : "text-albiceleste-300 bg-albiceleste-500/15"
-                    : "text-slate-400"
+                      : link.isVipLink
+                        ? "text-vip-300 bg-vip-400/15"
+                        : "text-albiceleste-300 bg-albiceleste-500/15"
+                    : link.isVipLink
+                      ? "text-vip-300/80"
+                      : "text-slate-400"
                 }`}
               >
                 <div className="relative">
                   <link.icon
-                    className={`h-4 w-4 ${link.isLive ? "text-rose-400" : ""}`}
+                    className={`h-4 w-4 ${
+                      link.isLive
+                        ? "text-rose-400"
+                        : link.isVipLink
+                          ? "text-vip-400"
+                          : ""
+                    }`}
                   />
                   {link.badge !== undefined && (
                     <span className="absolute -top-1.5 -right-2.5 rounded-full bg-albiceleste-400 px-1 text-[9px] font-extrabold text-stadium-950 leading-tight">
@@ -222,7 +238,13 @@ export function Navbar({
                     </span>
                   )}
                 </div>
-                <span className="truncate">{link.label === "Mon Espace" ? "Espace" : link.label}</span>
+                <span className="truncate">
+                  {link.label === "Mon Espace"
+                    ? "Espace"
+                    : link.label === "En direct"
+                      ? "Direct"
+                      : link.label}
+                </span>
               </Link>
             );
           })}
