@@ -13,9 +13,10 @@ model User {
   name         String
   phone        String?
   passwordHash String
-  role         String           @default("USER") // "USER" | "ADMIN"
-  vipExpiresAt DateTime?
-  createdAt    DateTime         @default(now())
+  role              String           @default("USER") // "USER" | "ADMIN"
+  vipExpiresAt      DateTime?
+  lastVipChatReadAt DateTime?
+  createdAt         DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
   purchases    CouponPurchase[]
@@ -137,13 +138,16 @@ model ResultProof {
 }
 
 model VipChatMessage {
-  id        String           @id @default(cuid())
-  userId    String
-  content   String
-  replyToId String?
-  createdAt DateTime         @default(now())
+  id               String           @id @default(cuid())
+  userId           String
+  content          String           @default("")
+  audioFile        String?
+  audioMimeType    String?
+  audioDurationSec Int?
+  replyToId        String?
+  createdAt        DateTime         @default(now())
 
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  replyTo   VipChatMessage?  @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies   VipChatMessage[] @relation("ChatReplies")
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replyTo          VipChatMessage?  @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies          VipChatMessage[] @relation("ChatReplies")
 }

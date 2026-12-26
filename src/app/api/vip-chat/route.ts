@@ -1,6 +1,26 @@
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
+
+function getVipAudioDir(): string {
+  const root =
+    process.env.STORAGE_DIR && process.env.STORAGE_DIR.trim()
+      ? path.resolve(process.env.STORAGE_DIR.trim())
+      : path.join(process.cwd(), "storage");
+  return path.join(root, "vip-audio");
+}
+
+function extensionFromAudioMime(mime: string): string {
+  const m = mime.toLowerCase();
+  if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return ".m4a";
+  if (m.includes("ogg")) return ".ogg";
+  if (m.includes("mpeg") || m.includes("mp3")) return ".mp3";
+  if (m.includes("wav")) return ".wav";
+  return ".webm";
+}
 
 async function requireVipOrAdmin() {
   const user = await getCurrentUser();
@@ -8,6 +28,44 @@ async function requireVipOrAdmin() {
   const allowed = user.role === "ADMIN" || isVipActive(user.vipExpiresAt);
   if (!allowed) return { user: null, status: 403 as const };
   return { user, status: 200 as const };
+}
+
+function serializeMessage(m: {
+  id: string;
+  content: string;
+  audioFile: string | null;
+  audioDurationSec: number | null;
+  createdAt: Date;
+  user: { id: string; name: string; role: string };
+  replyTo: {
+    id: string;
+    content: string;
+    audioFile: string | null;
+    user: { name: string; role: string };
+  } | null;
+}) {
+  return {
+    id: m.id,
+    content: m.content,
+    audioUrl: m.audioFile ? `/api/vip-chat/${m.id}/audio` : null,
+    audioDurationSec: m.audioDurationSec,
+    createdAt: m.createdAt,
+    author: {
+      id: m.user.id,
+      name: m.user.name,
+      role: m.user.role,
+    },
+    replyTo: m.replyTo
+      ? {
+          id: m.replyTo.id,
+          content:
+            m.replyTo.content ||
+            (m.replyTo.audioFile ? "🎙️ Message vocal" : ""),
+          authorName: m.replyTo.user.name,
+          authorRole: m.replyTo.user.role,
+        }
+      : null,
+  };
 }
 
 export async function GET() {
@@ -24,6 +82,12 @@ export async function GET() {
     );
   }
 
+  // Marquer automatiquement le chat comme lu dès qu'il est consulté
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { lastVipChatReadAt: new Date() },
+  });
+
   const rows = await prisma.vipChatMessage.findMany({
     orderBy: { createdAt: "desc" },
     take: 80,
@@ -33,34 +97,15 @@ export async function GET() {
         select: {
           id: true,
           content: true,
+          audioFile: true,
           user: { select: { name: true, role: true } },
         },
       },
     },
   });
 
-  // Remettre dans l'ordre chronologique (du plus ancien au plus récent)
-  const messages = rows.reverse().map((m) => ({
-    id: m.id,
-    content: m.content,
-    createdAt: m.createdAt,
-    author: {
-      id: m.user.id,
-      name: m.user.name,
-      role: m.user.role,
-    },
-    replyTo: m.replyTo
-      ? {
-          id: m.replyTo.id,
-          content: m.replyTo.content,
-          authorName: m.replyTo.user.name,
-          authorRole: m.replyTo.user.role,
-        }
-      : null,
-  }));
-
   return NextResponse.json({
-    messages,
+    messages: rows.reverse().map(serializeMessage),
     currentUser: {
       id: user.id,
       name: user.name,
@@ -79,13 +124,48 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = await request.json();
-    const content = String(body.content || "").trim();
-    const replyToId = body.replyToId ? String(body.replyToId).trim() : null;
+    const contentType = request.headers.get("content-type") || "";
+    let content = "";
+    let replyToId: string | null = null;
+    let audioFile: string | null = null;
+    let audioMimeType: string | null = null;
+    let audioDurationSec: number | null = null;
 
-    if (!content) {
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      content = String(formData.get("content") || "").trim();
+      const rawReply = String(formData.get("replyToId") || "").trim();
+      replyToId = rawReply || null;
+      const rawDur = Number(formData.get("durationSec") || 0);
+      if (Number.isFinite(rawDur) && rawDur > 0) {
+        audioDurationSec = Math.min(600, Math.round(rawDur));
+      }
+
+      const audio = formData.get("audio");
+      if (audio instanceof File && audio.size > 0) {
+        if (audio.size > 12 * 1024 * 1024) {
+          return NextResponse.json(
+            { error: "Le message vocal ne doit pas dépasser 12 Mo." },
+            { status: 400 }
+          );
+        }
+        const dir = getVipAudioDir();
+        await fs.mkdir(dir, { recursive: true });
+        audioMimeType = audio.type || "audio/webm";
+        const ext = extensionFromAudioMime(audioMimeType);
+        audioFile = `voice-${Date.now()}-${crypto.randomBytes(5).toString("hex")}${ext}`;
+        const buf = Buffer.from(await audio.arrayBuffer());
+        await fs.writeFile(path.join(dir, audioFile), buf);
+      }
+    } else {
+      const body = await request.json();
+      content = String(body.content || "").trim();
+      replyToId = body.replyToId ? String(body.replyToId).trim() : null;
+    }
+
+    if (!content && !audioFile) {
       return NextResponse.json(
-        { error: "Votre message ne peut pas être vide." },
+        { error: "Écrivez un message ou enregistrez un vocal." },
         { status: 400 }
       );
     }
@@ -110,6 +190,9 @@ export async function POST(request: Request) {
       data: {
         userId: user.id,
         content,
+        audioFile,
+        audioMimeType,
+        audioDurationSec,
         replyToId: validReplyToId,
       },
       include: {
@@ -118,33 +201,20 @@ export async function POST(request: Request) {
           select: {
             id: true,
             content: true,
+            audioFile: true,
             user: { select: { name: true, role: true } },
           },
         },
       },
     });
 
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastVipChatReadAt: new Date() },
+    });
+
     return NextResponse.json(
-      {
-        message: {
-          id: created.id,
-          content: created.content,
-          createdAt: created.createdAt,
-          author: {
-            id: created.user.id,
-            name: created.user.name,
-            role: created.user.role,
-          },
-          replyTo: created.replyTo
-            ? {
-                id: created.replyTo.id,
-                content: created.replyTo.content,
-                authorName: created.replyTo.user.name,
-                authorRole: created.replyTo.user.role,
-              }
-            : null,
-        },
-      },
+      { message: serializeMessage(created) },
       { status: 201 }
     );
   } catch (err) {
@@ -181,5 +251,16 @@ export async function DELETE(request: Request) {
   }
 
   await prisma.vipChatMessage.delete({ where: { id } });
+
+  if (existing.audioFile) {
+    try {
+      await fs.unlink(
+        path.join(getVipAudioDir(), path.basename(existing.audioFile))
+      );
+    } catch {
+      // ignore
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }

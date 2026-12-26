@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, useRef } from "react";
 import {
   Crown,
   ShieldCheck,
@@ -12,6 +13,8 @@ import {
   BarChart3,
   Radio,
   MessageSquare,
+  BellRing,
+  X,
 } from "lucide-react";
 
 interface NavUser {
@@ -20,6 +23,13 @@ interface NavUser {
   email: string;
   role: string;
   isVip: boolean;
+}
+
+interface UnreadToast {
+  id: string;
+  authorName: string;
+  authorRole: string;
+  preview: string;
 }
 
 export function Navbar({
@@ -31,6 +41,76 @@ export function Navbar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [toast, setToast] = useState<UnreadToast | null>(null);
+  const lastNotifiedIdRef = useRef<string | null>(null);
+
+  const canUseVipChat = Boolean(user && (user.isVip || user.role === "ADMIN"));
+
+  // Polling des nouveaux messages du Chat VIP sur toutes les pages du site
+  useEffect(() => {
+    if (!canUseVipChat) {
+      setUnreadChatCount(0);
+      return;
+    }
+
+    if (pathname.startsWith("/chat-vip")) {
+      setUnreadChatCount(0);
+      setToast(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function checkUnread() {
+      try {
+        const res = await fetch("/api/vip-chat/unread", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          unreadCount: number;
+          latest: UnreadToast | null;
+        };
+        setUnreadChatCount(data.unreadCount || 0);
+
+        if (
+          data.unreadCount > 0 &&
+          data.latest &&
+          data.latest.id !== lastNotifiedIdRef.current
+        ) {
+          lastNotifiedIdRef.current = data.latest.id;
+          setToast(data.latest);
+
+          // Notification navigateur si autorisée
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+          ) {
+            new Notification(
+              `LMG 27 Chat VIP — ${
+                data.latest.authorRole === "ADMIN"
+                  ? "Admin LMG 27"
+                  : data.latest.authorName
+              }`,
+              {
+                body: data.latest.preview,
+                icon: "/images/lmg27-jersey.jpg",
+              }
+            );
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    checkUnread();
+    const timer = setInterval(checkUnread, 10_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [canUseVipChat, pathname]);
 
   const links = [
     { href: "/", label: "Accueil", icon: Home },
@@ -42,7 +122,13 @@ export function Navbar({
     },
     { href: "/direct", label: "En direct", icon: Radio, isLive: true },
     { href: "/resultats", label: "Résultats", icon: BarChart3 },
-    { href: "/chat-vip", label: "Chat VIP", icon: MessageSquare, isVipLink: true },
+    {
+      href: "/chat-vip",
+      label: "Chat VIP",
+      icon: MessageSquare,
+      isVipLink: true,
+      unread: unreadChatCount > 0 ? unreadChatCount : undefined,
+    },
     { href: "/compte", label: "Mon Espace", icon: User },
   ];
 
@@ -56,7 +142,7 @@ export function Navbar({
     <>
       <header className="sticky top-0 z-40 border-b border-albiceleste-400/15 bg-stadium-900/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-          {/* Logo inspiré du maillot LMG 27 */}
+          {/* Logo LMG 27 */}
           <Link href="/" className="flex items-center gap-3 group">
             <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden rounded-xl border-2 border-albiceleste-400/60 shadow-glow transition-transform group-hover:scale-105">
               <img
@@ -80,7 +166,7 @@ export function Navbar({
             </div>
           </Link>
 
-          {/* Navigation Desktop (4 onglets clairs + Admin si admin) */}
+          {/* Navigation Desktop */}
           <nav className="hidden md:flex items-center gap-1">
             {links.map((link) => {
               const active =
@@ -112,6 +198,11 @@ export function Navbar({
                   {link.badge !== undefined && (
                     <span className="rounded-full bg-albiceleste-400/20 px-2 py-0.5 text-[11px] font-extrabold text-albiceleste-300">
                       {link.badge}
+                    </span>
+                  )}
+                  {link.unread !== undefined && (
+                    <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white animate-pulse">
+                      {link.unread}
                     </span>
                   )}
                 </Link>
@@ -195,10 +286,53 @@ export function Navbar({
         </div>
       </header>
 
+      {/* Notification Toast temps réel pour les nouveaux messages Chat VIP */}
+      {toast && !pathname.startsWith("/chat-vip") && (
+        <div className="fixed top-20 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-vip-400/50 bg-stadium-900/95 p-4 shadow-2xl shadow-vip-500/20 backdrop-blur-xl">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-vip-400/20 border border-vip-400/40 text-vip-300">
+              <BellRing className="h-5 w-5 animate-bounce" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-vip-300">
+                  Nouveau message Chat VIP
+                </p>
+                <button
+                  onClick={() => setToast(null)}
+                  aria-label="Fermer la notification"
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="text-xs font-bold text-white">
+                {toast.authorRole === "ADMIN"
+                  ? "Admin LMG 27"
+                  : toast.authorName}
+              </p>
+              <p className="text-xs text-slate-300 line-clamp-2">
+                {toast.preview}
+              </p>
+              <div className="pt-1">
+                <Link
+                  href="/chat-vip"
+                  onClick={() => setToast(null)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-vip-400 px-3 py-1.5 text-xs font-extrabold text-stadium-950 hover:bg-vip-300 transition"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Lire &amp; Répondre →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Navigation mobile fixe en bas d'écran */}
       <nav
         aria-label="Navigation mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-albiceleste-400/20 bg-stadium-950/95 backdrop-blur-xl px-2 py-1.5"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-albiceleste-400/20 bg-stadium-950/95 backdrop-blur-xl px-1.5 py-1.5"
       >
         <div className="grid grid-cols-6 gap-0.5">
           {links.map((link) => {
@@ -235,6 +369,11 @@ export function Navbar({
                   {link.badge !== undefined && (
                     <span className="absolute -top-1.5 -right-2.5 rounded-full bg-albiceleste-400 px-1 text-[9px] font-extrabold text-stadium-950 leading-tight">
                       {link.badge}
+                    </span>
+                  )}
+                  {link.unread !== undefined && (
+                    <span className="absolute -top-1.5 -right-2.5 rounded-full bg-rose-500 px-1 text-[9px] font-extrabold text-white leading-tight animate-pulse">
+                      {link.unread}
                     </span>
                   )}
                 </div>
