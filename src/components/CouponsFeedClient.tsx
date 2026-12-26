@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Crown, Flame, Sparkles, ArrowRight, MessageSquare } from "lucide-react";
+import { Crown, Flame, Sparkles, ArrowRight, MessageSquare, Clock } from "lucide-react";
 import { CouponCard, type CouponDTO } from "./CouponCard";
 
 type CategoryTab = "free" | "single" | "vip";
@@ -11,9 +11,13 @@ type CategoryTab = "free" | "single" | "vip";
 export function CouponsFeedClient({
   coupons,
   userIsVip,
+  hasExpiredSingle = false,
+  hasExpiredVip = false,
 }: {
   coupons: CouponDTO[];
   userIsVip: boolean;
+  hasExpiredSingle?: boolean;
+  hasExpiredVip?: boolean;
 }) {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -61,6 +65,33 @@ export function CouponsFeedClient({
   const vipList = useMemo(
     () => activeCoupons.filter((c) => c.accessType === "VIP"),
     [activeCoupons]
+  );
+
+  // Détecte aussi en temps réel si des coupons chargés viennent d'expirer côté navigateur
+  const liveExpiredSingle = useMemo(
+    () =>
+      hasExpiredSingle ||
+      coupons.some(
+        (c) =>
+          c.accessType === "SINGLE" &&
+          c.status === "PENDING" &&
+          c.kickoffAt &&
+          new Date(c.kickoffAt).getTime() <= nowTs
+      ),
+    [coupons, nowTs, hasExpiredSingle]
+  );
+
+  const liveExpiredVip = useMemo(
+    () =>
+      hasExpiredVip ||
+      coupons.some(
+        (c) =>
+          c.accessType === "VIP" &&
+          c.status === "PENDING" &&
+          c.kickoffAt &&
+          new Date(c.kickoffAt).getTime() <= nowTs
+      ),
+    [coupons, nowTs, hasExpiredVip]
   );
 
   return (
@@ -151,7 +182,7 @@ export function CouponsFeedClient({
             )}
           </section>
 
-          {singleList.length > 0 && (
+          {singleList.length > 0 ? (
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <h2 className="font-display text-3xl font-extrabold uppercase text-white">
@@ -167,7 +198,19 @@ export function CouponsFeedClient({
                 ))}
               </div>
             </section>
-          )}
+          ) : liveExpiredSingle ? (
+            <section className="stadium-card rounded-3xl p-7 text-center space-y-2 border-albiceleste-400/30">
+              <Clock className="mx-auto h-7 w-7 text-albiceleste-300" />
+              <p className="font-display text-2xl font-extrabold uppercase text-white">
+                Les événements des Matchs Uniques ont déjà débuté
+              </p>
+              <p className="text-sm text-slate-300 max-w-xl mx-auto">
+                Les événements des coupons qui étaient disponibles ont déjà
+                débuté. Patientez un peu, d&apos;autres coupons seront bientôt
+                disponibles sur la plateforme.
+              </p>
+            </section>
+          ) : null}
         </div>
       )}
 
@@ -190,12 +233,19 @@ export function CouponsFeedClient({
               ))}
             </div>
           ) : (
-            <div className="stadium-card rounded-3xl p-10 text-center space-y-2">
-              <p className="font-display text-2xl font-bold text-white">
-                Aucun match unique actif pour le moment
+            <div className="stadium-card rounded-3xl p-10 text-center space-y-3 border-albiceleste-400/30">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-albiceleste-500/15 border border-albiceleste-400/35 text-albiceleste-300">
+                <Clock className="h-7 w-7" />
+              </div>
+              <p className="font-display text-3xl font-extrabold uppercase text-white">
+                {liveExpiredSingle
+                  ? "Les événements ont déjà débuté"
+                  : "Nouveaux coupons bientôt disponibles"}
               </p>
-              <p className="text-sm text-slate-400">
-                De nouveaux matchs arrivent très vite sur LMG 27 Prono.
+              <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto">
+                Les événements des coupons qui étaient disponibles ont déjà
+                débuté. Patientez un peu, d&apos;autres coupons seront bientôt
+                disponibles sur la plateforme.
               </p>
             </div>
           )}
@@ -257,13 +307,29 @@ export function CouponsFeedClient({
               </div>
             </div>
           ) : (
-            <div className="stadium-card rounded-3xl p-10 text-center space-y-2">
-              <p className="font-display text-2xl font-bold text-white">
-                Aucun ticket VIP en cours pour le moment
+            <div className="stadium-card-vip rounded-3xl p-10 text-center space-y-3">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-vip-400/15 border border-vip-400/40 text-vip-300">
+                <Clock className="h-7 w-7" />
+              </div>
+              <p className="font-display text-3xl font-extrabold uppercase text-white">
+                {liveExpiredVip
+                  ? "Les événements ont déjà débuté"
+                  : "Les événements ont déjà débuté — Nouveaux tickets VIP bientôt"}
               </p>
-              <p className="text-sm text-slate-400">
-                Les prochains combinés VIP arrivent très vite.
+              <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto">
+                Les événements des coupons VIP qui étaient disponibles ont déjà
+                débuté. Patientez un peu, d&apos;autres coupons VIP seront
+                bientôt disponibles sur la plateforme.
               </p>
+              <div className="pt-2">
+                <Link
+                  href="/chat-vip"
+                  className="inline-flex items-center gap-2 rounded-2xl bg-vip-400 px-5 py-2.5 text-xs font-extrabold text-stadium-950 hover:bg-vip-300 transition"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  Discuter dans le Chat Privé VIP
+                </Link>
+              </div>
             </div>
           )}
         </div>

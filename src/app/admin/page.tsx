@@ -353,6 +353,25 @@ export default function AdminPage() {
     }
   }
 
+  async function deleteAllCoupons() {
+    if (
+      !confirm(
+        `Supprimer définitivement TOUS les ${coupons.length} coupon(s) présents sur la plateforme ? Cette action est irréversible.`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch("/api/coupons/all", { method: "DELETE" });
+    if (res.ok) {
+      const d = await res.json();
+      notify(
+        "ok",
+        `Tous les coupons (${d.deletedCount || 0}) ont été supprimés.`
+      );
+      await loadAll();
+    }
+  }
+
   async function grantVipDays(userId: string, days: number) {
     const res = await fetch("/api/admin/overview", {
       method: "POST",
@@ -941,15 +960,26 @@ export default function AdminPage() {
               <h2 className="font-display text-2xl font-extrabold uppercase text-white">
                 Valider les résultats ({coupons.length})
               </h2>
-              {expiredCount > 0 && (
-                <button
-                  onClick={deleteExpiredCoupons}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 border border-rose-400/35 px-3 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/25 transition"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Supprimer les expirés ({expiredCount})
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {expiredCount > 0 && (
+                  <button
+                    onClick={deleteExpiredCoupons}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 transition"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Supprimer les expirés ({expiredCount})
+                  </button>
+                )}
+                {coupons.length > 0 && (
+                  <button
+                    onClick={deleteAllCoupons}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-400/45 px-3.5 py-1.5 text-xs font-extrabold text-rose-200 hover:bg-rose-500/35 transition"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Supprimer tout
+                  </button>
+                )}
+              </div>
             </div>
 
             {coupons.length === 0 ? (

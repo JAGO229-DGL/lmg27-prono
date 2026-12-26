@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive, getVipDaysRemaining } from "@/lib/auth";
+import { activeCouponWhere, isCouponExpired } from "@/lib/coupons";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -9,6 +10,8 @@ export async function GET() {
   }
 
   const userIsVip = isVipActive(user.vipExpiresAt);
+
+  const isAdmin = user.role === "ADMIN";
 
   const [purchases, transactions, vipCoupons] = await Promise.all([
     prisma.couponPurchase.findMany({
@@ -25,16 +28,28 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 30,
     }),
-    userIsVip || user.role === "ADMIN"
+    isAdmin
       ? prisma.coupon.findMany({
           where: { accessType: { in: ["VIP", "SINGLE"] } },
           orderBy: { createdAt: "desc" },
           take: 25,
         })
-      : Promise.resolve([]),
+      : userIsVip
+        ? prisma.coupon.findMany({
+            where: activeCouponWhere({ accessType: { in: ["VIP", "SINGLE"] } }),
+            orderBy: { createdAt: "desc" },
+            take: 25,
+          })
+        : Promise.resolve([]),
   ]);
 
-  const unlockedSingleCoupons = purchases.map((p) => ({
+  const visiblePurchases = isAdmin
+    ? purchases
+    : purchases.filter(
+        (p) => p.coupon.status === "PENDING" && !isCouponExpired(p.coupon)
+      );
+
+  const unlockedSingleCoupons = visiblePurchases.map((p) => ({
     id: p.coupon.id,
     title: p.coupon.title,
     sport: p.coupon.sport,
