@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive, requireAdmin } from "@/lib/auth";
 import { saveCouponScreenshot } from "@/lib/image-blur";
-import { isCouponExpired } from "@/lib/coupons";
+import { isCouponExpired, isCouponScheduled } from "@/lib/coupons";
 
 export async function GET(request: Request) {
   try {
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const visibleCoupons =
       userIsAdmin && includeExpired
         ? coupons
-        : coupons.filter((c) => !isCouponExpired(c));
+        : coupons.filter((c) => !isCouponExpired(c) && !isCouponScheduled(c));
 
     const data = visibleCoupons.map((c) => {
       const isUnlocked =
@@ -56,14 +56,19 @@ export async function GET(request: Request) {
         competition: c.competition,
         odds: c.odds,
         confidence: c.confidence,
+        riskLevel: c.riskLevel,
+        bookmaker: c.bookmaker,
+        stakePercent: c.stakePercent,
         accessType: c.accessType,
         priceFcfa: c.priceFcfa,
         status: c.status,
         note: c.note,
         bookmakerCode: isUnlocked ? c.bookmakerCode : null,
         kickoffAt: c.kickoffAt,
+        publishAt: c.publishAt,
         isFeatured: c.isFeatured,
         isExpired: isCouponExpired(c),
+        isScheduled: isCouponScheduled(c),
         createdAt: c.createdAt,
         isUnlocked,
         previewImageUrl: `/api/coupons/${c.id}/preview`,
@@ -103,12 +108,19 @@ export async function POST(request: Request) {
       100,
       Math.max(1, Number(formData.get("confidence") || 85))
     );
+    const riskLevelRaw = String(formData.get("riskLevel") || "SAFE").toUpperCase();
+    const riskLevel = ["SAFE", "MEDIUM", "HIGH_ODDS", "LIVE"].includes(riskLevelRaw)
+      ? riskLevelRaw
+      : "SAFE";
+    const bookmaker = String(formData.get("bookmaker") || "1xBet").trim() || "1xBet";
+    const stakePercent = String(formData.get("stakePercent") || "3").trim() || "3";
     const accessType = String(formData.get("accessType") || "VIP").toUpperCase();
     const rawPrice = Number(formData.get("priceFcfa") || 0);
     const note = String(formData.get("note") || "").trim() || null;
     const bookmakerCode =
       String(formData.get("bookmakerCode") || "").trim() || null;
     const kickoffRaw = String(formData.get("kickoffAt") || "").trim();
+    const publishRaw = String(formData.get("publishAt") || "").trim();
     const isFeatured = String(formData.get("isFeatured") || "false") === "true";
 
     if (!title || !odds) {
@@ -158,12 +170,16 @@ export async function POST(request: Request) {
         competition,
         odds,
         confidence,
+        riskLevel,
+        bookmaker,
+        stakePercent,
         accessType,
         priceFcfa,
         status: "PENDING",
         note,
         bookmakerCode,
         kickoffAt: kickoffRaw ? new Date(kickoffRaw) : null,
+        publishAt: publishRaw ? new Date(publishRaw) : null,
         isFeatured,
         privateImageFile,
         previewImagePath,

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ShieldCheck,
   UploadCloud,
@@ -11,19 +12,28 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
-  Clock,
   Trash2,
   Crown,
   Banknote,
   Save,
   Image as ImageIcon,
   Mail,
+  Pencil,
+  X,
+  Trophy,
+  Clock,
 } from "lucide-react";
-import { formatDateFr, formatFcfa } from "@/lib/plans";
+import { formatDateFr, formatFcfa, formatShortDateFr } from "@/lib/plans";
 import type { CouponDTO } from "@/components/CouponCard";
 import type { PublicSiteSettings } from "@/lib/settings";
 
-type TabKey = "publish" | "coupons" | "payments" | "support" | "settings";
+type TabKey = "coupons" | "payments" | "support" | "settings";
+type PeriodKey = "yesterday" | "today" | "week" | "month" | "all";
+
+interface AdminCouponRow extends CouponDTO {
+  isExpired?: boolean;
+  isScheduled?: boolean;
+}
 
 interface SupportRow {
   id: string;
@@ -35,10 +45,14 @@ interface SupportRow {
 }
 
 interface OverviewData {
+  period: string;
   saspayMode: string;
   kpis: {
     totalRevenueFcfa: number;
     paidTransactions: number;
+    singleSalesCount: number;
+    vipSalesCount: number;
+    newUsersCount: number;
     totalUsers: number;
     activeVipCount: number;
     couponsCount: number;
@@ -78,12 +92,30 @@ interface PlanRow {
   savingsText: string | null;
 }
 
+function toDatetimeLocal(value?: string | Date | null): string {
+  if (!value) return "";
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function presetTomorrowAt(hour: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  return toDatetimeLocal(d);
+}
+
 export default function AdminPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<TabKey>("publish");
+  const [tab, setTab] = useState<TabKey>("coupons");
+  const [period, setPeriod] = useState<PeriodKey>("all");
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<OverviewData | null>(null);
-  const [coupons, setCoupons] = useState<(CouponDTO & { isExpired?: boolean })[]>([]);
+  const [coupons, setCoupons] = useState<AdminCouponRow[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
   const [supportMessages, setSupportMessages] = useState<SupportRow[]>([]);
@@ -92,69 +124,131 @@ export default function AdminPage() {
     msg: string;
   } | null>(null);
 
-  // Formulaire publication coupon
+  // Formulaire publication coupon (colonne gauche)
   const [title, setTitle] = useState("");
   const [sport, setSport] = useState("Football");
-  const [competition, setCompetition] = useState("Ligue des Champions");
+  const [competition, setCompetition] = useState("Multi-Ligues");
   const [odds, setOdds] = useState("");
-  const [confidence, setConfidence] = useState("88");
+  const [riskLevel, setRiskLevel] = useState("SAFE");
+  const [bookmaker, setBookmaker] = useState("1xBet");
+  const [stakePercent, setStakePercent] = useState("3");
   const [accessType, setAccessType] = useState<"VIP" | "SINGLE" | "FREE">("VIP");
   const [priceFcfa, setPriceFcfa] = useState("1000");
   const [bookmakerCode, setBookmakerCode] = useState("");
   const [kickoffAt, setKickoffAt] = useState("");
+  const [publishAt, setPublishAt] = useState("");
   const [note, setNote] = useState("");
-  const [isFeatured, setIsFeatured] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
 
-  // Sécurité Admin (changement email / mot de passe)
+  // Modale d'édition rapide d'un coupon
+  const [editing, setEditing] = useState<AdminCouponRow | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCompetition, setEditCompetition] = useState("");
+  const [editOdds, setEditOdds] = useState("");
+  const [editBookmaker, setEditBookmaker] = useState("1xBet");
+  const [editBookmakerCode, setEditBookmakerCode] = useState("");
+  const [editRiskLevel, setEditRiskLevel] = useState("SAFE");
+  const [editStakePercent, setEditStakePercent] = useState("3");
+  const [editAccessType, setEditAccessType] = useState<"VIP" | "SINGLE" | "FREE">("VIP");
+  const [editPriceFcfa, setEditPriceFcfa] = useState("1000");
+  const [editKickoffAt, setEditKickoffAt] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Sécurité Admin
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [savingSecurity, setSavingSecurity] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    const ovRes = await fetch("/api/admin/overview");
-    if (ovRes.status === 401 || ovRes.status === 403) {
-      router.push("/connexion?redirect=/admin");
-      return;
-    }
+  const loadAll = useCallback(
+    async (selectedPeriod: PeriodKey = period) => {
+      const ovRes = await fetch(`/api/admin/overview?period=${selectedPeriod}`);
+      if (ovRes.status === 401 || ovRes.status === 403) {
+        router.push("/connexion?redirect=/admin");
+        return;
+      }
 
-    const [ovData, cRes, pRes, sRes, supRes] = await Promise.all([
-      ovRes.json(),
-      fetch("/api/coupons?includeExpired=true"),
-      fetch("/api/plans"),
-      fetch("/api/settings"),
-      fetch("/api/support"),
-    ]);
+      const [ovData, cRes, pRes, sRes, supRes] = await Promise.all([
+        ovRes.json(),
+        fetch("/api/coupons?includeExpired=true"),
+        fetch("/api/plans"),
+        fetch("/api/settings"),
+        fetch("/api/support"),
+      ]);
 
-    setOverview(ovData);
-    setCoupons((await cRes.json()).coupons || []);
-    setPlans((await pRes.json()).plans || []);
-    setSettings((await sRes.json()).settings || null);
-    if (supRes.ok) {
-      setSupportMessages((await supRes.json()).messages || []);
-    }
-    setLoading(false);
-  }, [router]);
+      setOverview(ovData);
+      setCoupons((await cRes.json()).coupons || []);
+      setPlans((await pRes.json()).plans || []);
+      setSettings((await sRes.json()).settings || null);
+      if (supRes.ok) {
+        setSupportMessages((await supRes.json()).messages || []);
+      }
+      setLoading(false);
+    },
+    [router, period]
+  );
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    loadAll(period);
+  }, [loadAll, period]);
 
   function notify(type: "ok" | "err", msg: string) {
     setFeedback({ type, msg });
     setTimeout(() => setFeedback(null), 4500);
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0] || null;
-    setFile(f);
-    if (f) {
-      setFilePreview(URL.createObjectURL(f));
-    } else {
-      setFilePreview(null);
+  function openEditModal(c: AdminCouponRow) {
+    setEditing(c);
+    setEditTitle(c.title);
+    setEditCompetition(c.competition);
+    setEditOdds(c.odds);
+    setEditBookmaker(c.bookmaker || "1xBet");
+    setEditBookmakerCode(c.bookmakerCode || "");
+    setEditRiskLevel((c.riskLevel || "SAFE").toUpperCase());
+    setEditStakePercent(c.stakePercent || "3");
+    setEditAccessType(c.accessType as "VIP" | "SINGLE" | "FREE");
+    setEditPriceFcfa(String(c.priceFcfa || 1000));
+    setEditKickoffAt(toDatetimeLocal(c.kickoffAt));
+    setEditNote(c.note || "");
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/coupons/${editing.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editTitle,
+          competition: editCompetition,
+          odds: editOdds,
+          bookmaker: editBookmaker,
+          bookmakerCode: editBookmakerCode,
+          riskLevel: editRiskLevel,
+          stakePercent: editStakePercent,
+          accessType: editAccessType,
+          priceFcfa:
+            editAccessType === "SINGLE" ? Number(editPriceFcfa || 1000) : 0,
+          kickoffAt: editKickoffAt
+            ? new Date(editKickoffAt).toISOString()
+            : "",
+          note: editNote,
+        }),
+      });
+      if (res.ok) {
+        notify("ok", "Coupon modifié avec succès !");
+        setEditing(null);
+        await loadAll();
+      } else {
+        notify("err", "Erreur lors de la modification.");
+      }
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -173,13 +267,16 @@ export default function AdminPage() {
       fd.append("sport", sport);
       fd.append("competition", competition);
       fd.append("odds", odds);
-      fd.append("confidence", confidence);
+      fd.append("riskLevel", riskLevel);
+      fd.append("bookmaker", bookmaker);
+      fd.append("stakePercent", stakePercent);
       fd.append("accessType", accessType);
       fd.append("priceFcfa", accessType === "SINGLE" ? priceFcfa : "0");
       fd.append("bookmakerCode", bookmakerCode);
-      fd.append("kickoffAt", kickoffAt);
+      fd.append("kickoffAt", kickoffAt ? new Date(kickoffAt).toISOString() : "");
+      fd.append("publishAt", publishAt ? new Date(publishAt).toISOString() : "");
       fd.append("note", note);
-      fd.append("isFeatured", String(isFeatured));
+      fd.append("isFeatured", "true");
 
       const res = await fetch("/api/coupons", { method: "POST", body: fd });
       const data = await res.json();
@@ -188,16 +285,18 @@ export default function AdminPage() {
       } else {
         notify(
           "ok",
-          "Coupon publié ! La capture floutée a été générée automatiquement côté serveur."
+          publishAt
+            ? "Coupon programmé ! Il apparaîtra automatiquement à l'heure choisie."
+            : "Coupon publié en ligne avec succès !"
         );
         setTitle("");
         setOdds("");
         setBookmakerCode("");
         setNote("");
+        setPublishAt("");
         setFile(null);
         setFilePreview(null);
         await loadAll();
-        setTab("coupons");
       }
     } catch {
       notify("err", "Erreur réseau.");
@@ -206,22 +305,30 @@ export default function AdminPage() {
     }
   }
 
-  async function updateCouponStatus(id: string, status: "PENDING" | "WON" | "LOST") {
+  async function updateCouponStatus(
+    id: string,
+    status: "PENDING" | "WON" | "LOST"
+  ) {
     const res = await fetch(`/api/coupons/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      notify("ok", `Statut mis à jour (${status}).`);
+      notify(
+        "ok",
+        status === "WON"
+          ? "Ticket validé ✓ (ajouté à Résultats) !"
+          : status === "LOST"
+            ? "Ticket marqué Perdu."
+            : "Ticket remis En cours."
+      );
       await loadAll();
     }
   }
 
   async function deleteCoupon(id: string) {
-    if (!confirm("Supprimer définitivement ce coupon et sa capture d'écran ?")) {
-      return;
-    }
+    if (!confirm("Supprimer définitivement ce coupon et sa capture ?")) return;
     const res = await fetch(`/api/coupons/${id}`, { method: "DELETE" });
     if (res.ok) {
       notify("ok", "Coupon supprimé.");
@@ -254,9 +361,7 @@ export default function AdminPage() {
     if (res.ok) {
       notify(
         "ok",
-        days > 0
-          ? `VIP prolongé de +${days} jours.`
-          : "Statut VIP révoqué pour ce membre."
+        days > 0 ? `VIP prolongé de +${days} jours.` : "Statut VIP révoqué."
       );
       await loadAll();
     }
@@ -305,7 +410,10 @@ export default function AdminPage() {
       body: JSON.stringify({ id, status }),
     });
     if (res.ok) {
-      notify("ok", status === "RESOLVED" ? "Demande marquée traitée." : "Demande rouverte.");
+      notify(
+        "ok",
+        status === "RESOLVED" ? "Demande marquée traitée." : "Demande rouverte."
+      );
       await loadAll();
     }
   }
@@ -351,42 +459,84 @@ export default function AdminPage() {
     return (
       <div className="py-24 flex flex-col items-center gap-3 text-slate-400">
         <Loader2 className="h-7 w-7 animate-spin text-vip-400" />
-        Chargement de l&apos;administration LMG 27...
+        Chargement du Back-office Admin LMG 27...
       </div>
     );
   }
 
+  const openSupportCount = supportMessages.filter(
+    (m) => m.status === "OPEN"
+  ).length;
+  const expiredCount = coupons.filter((c) => c.isExpired).length;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-      {/* Header Admin */}
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-7">
+      {/* Header Back-office */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-vip-300">
             <ShieldCheck className="h-4 w-4" />
-            Administration LMG 27 Prono
+            Back-office Administrateur
           </span>
           <h1 className="font-display text-4xl font-extrabold uppercase text-white">
-            Tableau de Bord &amp; Publication
+            Gestion LMG 27 Prono
           </h1>
         </div>
-        <span
-          className={`inline-flex items-center gap-2 self-start rounded-full border px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider ${
-            overview.saspayMode === "live"
-              ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
-              : "border-vip-400/40 bg-vip-400/15 text-vip-300"
-          }`}
-        >
-          <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
-          SasPay :{" "}
-          {overview.saspayMode === "live"
-            ? "Live (Production)"
-            : overview.saspayMode === "sandbox"
-              ? "Sandbox SasPay"
-              : "Test Local"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/resultats"
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-4 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition"
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            Publier une preuve sur Résultats
+          </Link>
+          <span
+            className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider ${
+              overview.saspayMode === "live"
+                ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                : "border-vip-400/40 bg-vip-400/15 text-vip-300"
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
+            SasPay :{" "}
+            {overview.saspayMode === "live"
+              ? "Live (Production)"
+              : overview.saspayMode === "sandbox"
+                ? "Sandbox SasPay"
+                : "Test Local"}
+          </span>
+        </div>
       </div>
 
-      {/* KPIs */}
+      {/* Filtre de période KPIs (Hier / Aujourd'hui / Hebdomadaire / Mensuel / Tout) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
+          Période des stats :
+        </span>
+        {(
+          [
+            { key: "yesterday", label: "Hier" },
+            { key: "today", label: "Aujourd'hui" },
+            { key: "week", label: "Hebdomadaire" },
+            { key: "month", label: "Mensuel" },
+            { key: "all", label: "Tout" },
+          ] as { key: PeriodKey; label: string }[]
+        ).map((p) => (
+          <button
+            key={p.key}
+            onClick={() => setPeriod(p.key)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              period === p.key
+                ? "bg-albiceleste-400 text-stadium-950"
+                : "border border-white/10 bg-stadium-850 text-slate-300 hover:text-white"
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 4 KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="stadium-card rounded-2xl p-5 space-y-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -403,6 +553,17 @@ export default function AdminPage() {
 
         <div className="stadium-card rounded-2xl p-5 space-y-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <Ticket className="h-4 w-4 text-albiceleste-400" />
+            Ventes Matchs Uniques
+          </p>
+          <p className="font-display text-3xl font-extrabold text-albiceleste-300">
+            {overview.kpis.singleSalesCount}
+          </p>
+          <p className="text-[11px] text-slate-400">Forfaits 1 000 FCFA</p>
+        </div>
+
+        <div className="stadium-card rounded-2xl p-5 space-y-1">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <Crown className="h-4 w-4 text-vip-400" />
             Abonnés VIP Actifs
           </p>
@@ -410,32 +571,21 @@ export default function AdminPage() {
             {overview.kpis.activeVipCount}
           </p>
           <p className="text-[11px] text-slate-400">
-            Sur {overview.kpis.totalUsers} compte(s) inscrit(s)
+            +{overview.kpis.newUsersCount} inscrit(s) · {overview.kpis.totalUsers} membres au total
           </p>
         </div>
 
         <div className="stadium-card rounded-2xl p-5 space-y-1">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Ticket className="h-4 w-4 text-albiceleste-400" />
-            Coupons Publiés
+            <UploadCloud className="h-4 w-4 text-sky-400" />
+            Coupons publiés
           </p>
           <p className="font-display text-3xl font-extrabold text-white">
             {overview.kpis.couponsCount}
           </p>
           <p className="text-[11px] text-slate-400">
-            Floutage serveur actif
+            {expiredCount > 0 ? `${expiredCount} expiré(s) retiré(s)` : "Tous actifs ou clôturés"}
           </p>
-        </div>
-
-        <div className="stadium-card rounded-2xl p-5 space-y-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <Users className="h-4 w-4 text-sky-400" />
-            Membres Inscrits
-          </p>
-          <p className="font-display text-3xl font-extrabold text-albiceleste-300">
-            {overview.kpis.totalUsers}
-          </p>
-          <p className="text-[11px] text-slate-400">Base email + mobile</p>
         </div>
       </div>
 
@@ -454,10 +604,9 @@ export default function AdminPage() {
       {/* Navigation Onglets */}
       <div className="flex flex-wrap gap-2">
         {[
-          { key: "publish", label: "Publier un Coupon", icon: UploadCloud },
           {
             key: "coupons",
-            label: `Coupons (${coupons.length})`,
+            label: `Publier & Valider (${coupons.length})`,
             icon: Ticket,
           },
           {
@@ -467,7 +616,7 @@ export default function AdminPage() {
           },
           {
             key: "support",
-            label: `Support (${supportMessages.filter((m) => m.status === "OPEN").length})`,
+            label: `Support (${openSupportCount})`,
             icon: Mail,
           },
           { key: "settings", label: "Tarifs VIP & Paramètres", icon: Settings },
@@ -487,169 +636,200 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {/* ONGLET 1 : PUBLIER UN COUPON PAR CAPTURE D'ÉCRAN */}
-      {tab === "publish" && (
-        <form
-          onSubmit={handlePublishCoupon}
-          className="stadium-card rounded-3xl p-6 sm:p-8 grid gap-8 lg:grid-cols-12"
-        >
-          {/* Upload capture */}
-          <div className="lg:col-span-5 space-y-3">
-            <label className="block text-xs font-bold uppercase tracking-widest text-albiceleste-300">
-              1. Capture d&apos;écran du coupon (PNG / JPG)
-            </label>
-            <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-albiceleste-400/35 bg-stadium-950/80 p-6 text-center cursor-pointer hover:border-albiceleste-400 transition min-h-[300px]">
+      {/* ONGLET PRINCIPAL : VUE 2 COLONNES (PUBLIER À GAUCHE + VALIDER À DROITE) */}
+      {tab === "coupons" && (
+        <div className="grid gap-6 lg:grid-cols-12 items-start">
+          {/* COLONNE GAUCHE : PUBLIER UN COUPON */}
+          <form
+            onSubmit={handlePublishCoupon}
+            className="lg:col-span-5 stadium-card rounded-3xl p-5 sm:p-6 space-y-4"
+          >
+            <h2 className="font-display text-2xl font-extrabold uppercase text-white flex items-center gap-2">
+              <UploadCloud className="h-5 w-5 text-albiceleste-400" />
+              Publier un Coupon
+            </h2>
+
+            {/* Upload Capture */}
+            <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-albiceleste-400/35 bg-stadium-950/80 p-4 text-center cursor-pointer hover:border-albiceleste-400 transition min-h-[155px]">
               {filePreview ? (
-                <div className="space-y-3 w-full">
+                <div className="space-y-2 w-full">
                   <img
                     src={filePreview}
                     alt="Aperçu"
-                    className="max-h-72 mx-auto rounded-xl object-contain border border-white/10"
+                    className="max-h-48 mx-auto rounded-xl object-contain border border-white/10"
                   />
-                  <p className="text-xs text-albiceleste-300 font-semibold">
+                  <p className="text-[11px] text-albiceleste-300 font-semibold">
                     Clique pour changer la capture
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <ImageIcon className="mx-auto h-10 w-10 text-albiceleste-400" />
-                  <p className="font-bold text-white text-sm">
-                    Choisir une capture d&apos;écran
+                <div className="space-y-1.5">
+                  <ImageIcon className="mx-auto h-8 w-8 text-albiceleste-400" />
+                  <p className="font-bold text-white text-xs">
+                    Choisir la capture d&apos;écran du coupon *
                   </p>
-                  <p className="text-xs text-slate-400">
-                    Depuis ta galerie téléphone ou ton ordinateur (10 Mo max).
-                    L&apos;aperçu flouté est créé automatiquement côté serveur.
+                  <p className="text-[11px] text-slate-400">
+                    PNG / JPG (10 Mo max)
                   </p>
                 </div>
               )}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                onChange={handleFileChange}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  setFile(f);
+                  setFilePreview(f ? URL.createObjectURL(f) : null);
+                }}
                 className="hidden"
               />
             </label>
-          </div>
 
-          {/* Infos coupon */}
-          <div className="lg:col-span-7 space-y-5">
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-widest text-albiceleste-300">
-                2. Type d&apos;accès &amp; Tarif
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccessType("VIP");
-                    setPriceFcfa("0");
-                  }}
-                  className={`rounded-xl py-2.5 text-xs font-extrabold border transition ${
-                    accessType === "VIP"
-                      ? "bg-vip-400 text-stadium-950 border-vip-300"
-                      : "bg-stadium-950 text-slate-300 border-white/10"
-                  }`}
-                >
-                  VIP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccessType("SINGLE");
-                    setPriceFcfa("1000");
-                  }}
-                  className={`rounded-xl py-2.5 text-xs font-extrabold border transition ${
-                    accessType === "SINGLE"
-                      ? "bg-albiceleste-400 text-stadium-950 border-albiceleste-300"
-                      : "bg-stadium-950 text-slate-300 border-white/10"
-                  }`}
-                >
-                  Match · 1 000 F
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccessType("FREE");
-                    setPriceFcfa("0");
-                  }}
-                  className={`rounded-xl py-2.5 text-xs font-extrabold border transition ${
-                    accessType === "FREE"
-                      ? "bg-emerald-500 text-stadium-950 border-emerald-400"
-                      : "bg-stadium-950 text-slate-300 border-white/10"
-                  }`}
-                >
-                  Gratuit
-                </button>
-              </div>
+            {/* Accès rapide */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessType("VIP");
+                  setPriceFcfa("0");
+                }}
+                className={`rounded-xl py-2 text-xs font-extrabold border transition ${
+                  accessType === "VIP"
+                    ? "bg-vip-400 text-stadium-950 border-vip-300"
+                    : "bg-stadium-950 text-slate-300 border-white/10"
+                }`}
+              >
+                VIP
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessType("SINGLE");
+                  setPriceFcfa("1000");
+                }}
+                className={`rounded-xl py-2 text-xs font-extrabold border transition ${
+                  accessType === "SINGLE"
+                    ? "bg-albiceleste-400 text-stadium-950 border-albiceleste-300"
+                    : "bg-stadium-950 text-slate-300 border-white/10"
+                }`}
+              >
+                Match · 1 000 F
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessType("FREE");
+                  setPriceFcfa("0");
+                }}
+                className={`rounded-xl py-2 text-xs font-extrabold border transition ${
+                  accessType === "FREE"
+                    ? "bg-emerald-500 text-stadium-950 border-emerald-400"
+                    : "bg-stadium-950 text-slate-300 border-white/10"
+                }`}
+              >
+                Gratuit
+              </button>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
                   Titre du coupon *
                 </label>
                 <input
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ex: Combiné VIP Ligue des Champions — Safe"
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  placeholder="Ex: Combiné VIP 3 Matchs — Cote 3.25"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3.5 py-2 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Sport
-                </label>
-                <input
-                  value={sport}
-                  onChange={(e) => setSport(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Compétition / Ligue
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Compétition
                 </label>
                 <input
                   value={competition}
                   onChange={(e) => setCompetition(e.target.value)}
-                  placeholder="Ex: Premier League, CAN, NBA..."
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  placeholder="Premier League, CAN..."
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Niveau de risque
+                </label>
+                <select
+                  value={riskLevel}
+                  onChange={(e) => setRiskLevel(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="SAFE">Safe</option>
+                  <option value="MEDIUM">Combiné</option>
+                  <option value="HIGH_ODDS">Grosse Cote</option>
+                  <option value="LIVE">Live</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Bookmaker
+                </label>
+                <select
+                  value={bookmaker}
+                  onChange={(e) => setBookmaker(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="1xBet">1xBet</option>
+                  <option value="Betwinner">Betwinner</option>
+                  <option value="Melbet">Melbet</option>
+                  <option value="Linebet">Linebet</option>
+                  <option value="Betclic">Betclic</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Code Coupon
+                </label>
+                <input
+                  value={bookmakerCode}
+                  onChange={(e) => setBookmakerCode(e.target.value)}
+                  placeholder="Ex: EJYPH"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs font-mono uppercase text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
                   Cote totale *
                 </label>
                 <input
                   required
                   value={odds}
                   onChange={(e) => setOdds(e.target.value)}
-                  placeholder="Ex: 3.45"
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  placeholder="Ex: 2.45"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs font-bold text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Indice de confiance (%)
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Mise conseillée (% BK)
                 </label>
                 <input
-                  type="number"
-                  min={50}
-                  max={100}
-                  value={confidence}
-                  onChange={(e) => setConfidence(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  value={stakePercent}
+                  onChange={(e) => setStakePercent(e.target.value)}
+                  placeholder="3"
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
                 />
               </div>
 
               {accessType === "SINGLE" && (
-                <div>
-                  <label className="block text-xs font-bold uppercase text-albiceleste-300 mb-1">
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-bold uppercase text-albiceleste-300 mb-1">
                     Prix Match Unique (FCFA)
                   </label>
                   <input
@@ -658,210 +838,230 @@ export default function AdminPage() {
                     step={100}
                     value={priceFcfa}
                     onChange={(e) => setPriceFcfa(e.target.value)}
-                    className="w-full rounded-xl border border-albiceleste-400/40 bg-stadium-950 px-4 py-2.5 text-sm font-bold text-white focus:border-albiceleste-400 focus:outline-none"
+                    className="w-full rounded-xl border border-albiceleste-400/40 bg-stadium-950 px-3 py-2 text-xs font-bold text-white"
                   />
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Code Coupon Bookmaker (masqué avant achat)
-                </label>
-                <input
-                  value={bookmakerCode}
-                  onChange={(e) => setBookmakerCode(e.target.value)}
-                  placeholder="Ex: 1X-8K92P (optionnel)"
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-albiceleste-300 mb-1">
-                  Heure du coup d&apos;envoi * (disparition auto)
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-albiceleste-300 mb-1">
+                  Date &amp; heure du coup d&apos;envoi * (retrait auto dès le début)
                 </label>
                 <input
                   type="datetime-local"
                   required
                   value={kickoffAt}
                   onChange={(e) => setKickoffAt(e.target.value)}
-                  className="w-full rounded-xl border border-albiceleste-400/40 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  className="w-full rounded-xl border border-albiceleste-400/40 bg-stadium-950 px-3 py-2 text-xs text-white"
                 />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Dès cette heure, le coupon est retiré automatiquement de la vente.
-                </p>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Note / Conseil de mise
+              <div className="col-span-2 rounded-2xl border border-white/10 bg-stadium-950/60 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold uppercase text-slate-300 flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-vip-400" />
+                    Publication programmée (optionnel)
+                  </label>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPublishAt("")}
+                      className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:text-white"
+                    >
+                      Maintenant
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPublishAt(presetTomorrowAt(8))}
+                      className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:text-white"
+                    >
+                      Demain 08h
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="datetime-local"
+                  value={publishAt}
+                  onChange={(e) => setPublishAt(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-stadium-900 px-3 py-1.5 text-xs text-white"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Note rapide (optionnel)
                 </label>
-                <textarea
-                  rows={2}
+                <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Ex: Mise conseillée 5% de bankroll. Matchs analysés en détail."
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white focus:border-albiceleste-400 focus:outline-none"
+                  placeholder="Ex: Ticket validé avant le coup d'envoi..."
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
                 />
               </div>
-            </div>
 
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
               <input
-                type="checkbox"
-                checked={isFeatured}
-                onChange={(e) => setIsFeatured(e.target.checked)}
-                className="rounded border-white/20"
+                type="hidden"
+                value={sport}
+                onChange={(e) => setSport(e.target.value)}
               />
-              Mettre ce coupon en avant sur la page d&apos;accueil
-            </label>
+            </div>
 
             <button
               type="submit"
               disabled={publishing}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-albiceleste-400 to-albiceleste-600 py-3.5 text-sm font-extrabold text-white shadow-glow hover:from-albiceleste-300 hover:to-albiceleste-500 disabled:opacity-60 transition"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-albiceleste-400 to-albiceleste-600 py-3 text-sm font-extrabold text-white shadow-glow hover:from-albiceleste-300 hover:to-albiceleste-500 disabled:opacity-60 transition"
             >
               {publishing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Floutage &amp; publication en cours...
+                  Publication en cours...
                 </>
               ) : (
                 <>
-                  <UploadCloud className="h-5 w-5" />
-                  Publier le Coupon maintenant
+                  <UploadCloud className="h-4 w-4" />
+                  {publishAt
+                    ? "Programmer ce coupon"
+                    : "Publier ce coupon maintenant"}
                 </>
               )}
             </button>
-          </div>
-        </form>
-      )}
+          </form>
 
-      {/* ONGLET 2 : LISTE & GESTION DES COUPONS */}
-      {tab === "coupons" && (
-        <div className="stadium-card rounded-3xl overflow-hidden">
-          {coupons.some((c) => c.isExpired) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-400/25 bg-amber-500/10 px-5 py-3">
-              <p className="text-xs font-semibold text-amber-200">
-                {coupons.filter((c) => c.isExpired).length} coupon(s) ont atteint l&apos;heure du coup d&apos;envoi et ont été automatiquement retirés du site public. Vous pouvez les marquer Validé/Perdu ou les supprimer.
-              </p>
-              <button
-                onClick={deleteExpiredCoupons}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 px-3.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/30 transition"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Supprimer les expirés
-              </button>
+          {/* COLONNE DROITE : VALIDER LES RÉSULTATS */}
+          <div className="lg:col-span-7 stadium-card rounded-3xl overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <h2 className="font-display text-2xl font-extrabold uppercase text-white">
+                Valider les résultats ({coupons.length})
+              </h2>
+              {expiredCount > 0 && (
+                <button
+                  onClick={deleteExpiredCoupons}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 border border-rose-400/35 px-3 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/25 transition"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Supprimer les expirés ({expiredCount})
+                </button>
+              )}
             </div>
-          )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-white/10 bg-stadium-950/70 text-xs uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-5 py-3.5">Coupon</th>
-                  <th className="px-5 py-3.5">Accès</th>
-                  <th className="px-5 py-3.5">Cote</th>
-                  <th className="px-5 py-3.5">Statut</th>
-                  <th className="px-5 py-3.5 text-right">Actions rapides</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
+
+            {coupons.length === 0 ? (
+              <p className="p-8 text-center text-sm text-slate-400">
+                Aucun coupon publié pour le moment. Utilisez le formulaire à gauche pour publier votre premier ticket.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/5 max-h-[820px] overflow-y-auto">
                 {coupons.map((c) => (
-                  <tr key={c.id} className="hover:bg-white/[0.02]">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={c.hdImageUrl || c.previewImageUrl}
-                          alt={c.title}
-                          className="h-12 w-12 rounded-xl object-cover border border-white/15 shrink-0"
-                        />
-                        <div>
-                          <p className="font-bold text-white">{c.title}</p>
-                          <p className="text-xs text-slate-400">
-                            {c.competition} · {formatDateFr(c.createdAt)}
-                          </p>
+                  <div
+                    key={c.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={c.hdImageUrl || c.previewImageUrl}
+                        alt={c.title}
+                        className="h-12 w-12 rounded-xl object-cover border border-white/15 shrink-0"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-bold text-sm text-white truncate">
+                          {c.title}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="text-slate-400">
+                            {c.bookmaker || "1xBet"}
+                            {c.bookmakerCode ? ` · ${c.bookmakerCode}` : ""}
+                          </span>
+                          {c.kickoffAt && (
+                            <span className="text-slate-400">
+                              · {formatShortDateFr(c.kickoffAt)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {c.accessType === "VIP" ? (
+                            <span className="rounded bg-vip-400/20 px-2 py-0.5 text-[10px] font-extrabold text-vip-300">
+                              VIP
+                            </span>
+                          ) : c.accessType === "FREE" ? (
+                            <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                              GRATUIT
+                            </span>
+                          ) : (
+                            <span className="rounded bg-albiceleste-500/20 px-2 py-0.5 text-[10px] font-extrabold text-albiceleste-300">
+                              {formatFcfa(c.priceFcfa)}
+                            </span>
+                          )}
+
+                          {c.isScheduled && (
+                            <span className="rounded bg-purple-500/20 border border-purple-400/35 px-2 py-0.5 text-[10px] font-bold text-purple-200">
+                              Programmé
+                            </span>
+                          )}
+
+                          {c.status === "WON" ? (
+                            <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                              Validé ✓
+                            </span>
+                          ) : c.status === "LOST" ? (
+                            <span className="rounded bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                              Perdu
+                            </span>
+                          ) : c.isExpired ? (
+                            <span className="rounded bg-amber-500/20 border border-amber-400/35 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                              MATCH COMMENCÉ (RETIRÉ)
+                            </span>
+                          ) : (
+                            <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                              En cours
+                            </span>
+                          )}
                         </div>
                       </div>
-                    </td>
-                    <td className="px-5 py-4">
-                      {c.accessType === "VIP" ? (
-                        <span className="rounded-full bg-vip-400/20 px-2.5 py-0.5 text-xs font-bold text-vip-300">
-                          VIP
-                        </span>
-                      ) : c.accessType === "FREE" ? (
-                        <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
-                          Gratuit
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-albiceleste-500/20 px-2.5 py-0.5 text-xs font-bold text-albiceleste-300">
-                          {formatFcfa(c.priceFcfa)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 font-display text-xl font-extrabold text-albiceleste-300">
-                      {c.odds}
-                    </td>
-                    <td className="px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          c.status === "WON"
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : c.status === "LOST"
-                              ? "bg-rose-500/15 text-rose-300"
-                              : c.isExpired
-                                ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
-                                : "bg-sky-500/15 text-sky-300"
-                        }`}
-                      >
-                        {c.status === "WON"
-                          ? "Validé ✓"
-                          : c.status === "LOST"
-                            ? "Perdu"
-                            : c.isExpired
-                              ? "Match commencé (retiré)"
-                              : "En cours"}
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                      <span className="font-display text-2xl font-extrabold text-albiceleste-300">
+                        {c.odds}
                       </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex items-center gap-1">
                         <button
-                          title="Marquer Validé"
+                          title="Marquer Gagné"
                           onClick={() => updateCouponStatus(c.id, "WON")}
-                          className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-2 text-emerald-300 hover:bg-emerald-500/25"
+                          className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 p-2 text-emerald-300 hover:bg-emerald-500/30"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                         </button>
                         <button
-                          title="Marquer En cours"
-                          onClick={() => updateCouponStatus(c.id, "PENDING")}
-                          className="rounded-lg border border-sky-400/30 bg-sky-500/10 p-2 text-sky-300 hover:bg-sky-500/25"
-                        >
-                          <Clock className="h-4 w-4" />
-                        </button>
-                        <button
                           title="Marquer Perdu"
                           onClick={() => updateCouponStatus(c.id, "LOST")}
-                          className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-2 text-amber-300 hover:bg-amber-500/25"
+                          className="rounded-lg border border-rose-400/35 bg-rose-500/15 p-2 text-rose-300 hover:bg-rose-500/30"
                         >
                           <XCircle className="h-4 w-4" />
                         </button>
                         <button
+                          title="Modifier ce coupon"
+                          onClick={() => openEditModal(c)}
+                          className="rounded-lg border border-albiceleste-400/35 bg-albiceleste-500/15 p-2 text-albiceleste-300 hover:bg-albiceleste-500/30"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
                           title="Supprimer"
                           onClick={() => deleteCoupon(c.id)}
-                          className="rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-rose-300 hover:bg-rose-500/25"
+                          className="rounded-lg border border-white/15 bg-white/5 p-2 text-slate-300 hover:bg-rose-500/20 hover:text-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* ONGLET 3 : PAIEMENTS SASPAY & MEMBRES */}
+      {/* ONGLET PAIEMENTS & MEMBRES */}
       {tab === "payments" && (
         <div className="space-y-8">
           <div className="stadium-card rounded-3xl overflow-hidden">
@@ -933,7 +1133,6 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Membres & attribution VIP manuelle */}
           <div className="stadium-card rounded-3xl overflow-hidden">
             <div className="border-b border-white/10 px-6 py-4">
               <h2 className="font-display text-2xl font-extrabold uppercase text-white">
@@ -1077,7 +1276,9 @@ export default function AdminPage() {
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <a
-                      href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: ${msg.subject} — LMG 27 Prono`)}`}
+                      href={`mailto:${msg.email}?subject=${encodeURIComponent(
+                        `Re: ${msg.subject} — LMG 27 Prono`
+                      )}`}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-albiceleste-500/20 border border-albiceleste-400/35 px-3 py-1.5 text-xs font-bold text-albiceleste-200 hover:bg-albiceleste-500/30"
                     >
                       <Mail className="h-3.5 w-3.5" />
@@ -1109,10 +1310,9 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* ONGLET 4 : TARIFS VIP & PARAMÈTRES */}
+      {/* ONGLET TARIFS VIP & PARAMÈTRES */}
       {tab === "settings" && (
         <div className="grid gap-8 lg:grid-cols-2">
-          {/* Tarifs VIP */}
           <div className="stadium-card rounded-3xl p-6 space-y-5">
             <h2 className="font-display text-2xl font-extrabold uppercase text-white">
               Tarifs Abonnements VIP (FCFA)
@@ -1179,32 +1379,14 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Paramètres du site */}
           {settings && (
             <form
               onSubmit={saveSettings}
               className="stadium-card rounded-3xl p-6 space-y-4"
             >
               <h2 className="font-display text-2xl font-extrabold uppercase text-white">
-                Paramètres du Site
+                Compteurs Page d&apos;Accueil
               </h2>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
-                  Bandeau d&apos;annonce en haut du site
-                </label>
-                <input
-                  value={settings.announcementBar}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      announcementBar: e.target.value,
-                    })
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-4 py-2.5 text-sm text-white"
-                />
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
@@ -1248,7 +1430,7 @@ export default function AdminPage() {
             </form>
           )}
 
-          {/* Sécurité : Changer mot de passe / email Admin */}
+          {/* Sécurité Admin */}
           <form
             onSubmit={handleChangePassword}
             className="stadium-card rounded-3xl p-6 space-y-4 lg:col-span-2"
@@ -1256,9 +1438,6 @@ export default function AdminPage() {
             <h2 className="font-display text-2xl font-extrabold uppercase text-white">
               Sécurité du compte Admin
             </h2>
-            <p className="text-xs text-slate-400">
-              Changez votre mot de passe par défaut avant de partager le site à votre communauté.
-            </p>
             <div className="grid sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-300 mb-1">
@@ -1309,6 +1488,187 @@ export default function AdminPage() {
               {savingSecurity
                 ? "Mise à jour..."
                 : "Mettre à jour mes identifiants Admin"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MODALE D'ÉDITION RAPIDE D'UN COUPON */}
+      {editing && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stadium-950/90 backdrop-blur-md p-4"
+          onClick={() => setEditing(null)}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-albiceleste-400/35 bg-stadium-900 p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="font-display text-2xl font-extrabold uppercase text-white">
+                Modifier le coupon
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Titre
+                </label>
+                <input
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3.5 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Compétition
+                </label>
+                <input
+                  value={editCompetition}
+                  onChange={(e) => setEditCompetition(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Accès
+                </label>
+                <select
+                  value={editAccessType}
+                  onChange={(e) =>
+                    setEditAccessType(e.target.value as "VIP" | "SINGLE" | "FREE")
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="VIP">VIP</option>
+                  <option value="SINGLE">Match Unique</option>
+                  <option value="FREE">Gratuit</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Cote totale
+                </label>
+                <input
+                  required
+                  value={editOdds}
+                  onChange={(e) => setEditOdds(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs font-bold text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Risque
+                </label>
+                <select
+                  value={editRiskLevel}
+                  onChange={(e) => setEditRiskLevel(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="SAFE">Safe</option>
+                  <option value="MEDIUM">Combiné</option>
+                  <option value="HIGH_ODDS">Grosse Cote</option>
+                  <option value="LIVE">Live</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Bookmaker
+                </label>
+                <input
+                  value={editBookmaker}
+                  onChange={(e) => setEditBookmaker(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Code Coupon
+                </label>
+                <input
+                  value={editBookmakerCode}
+                  onChange={(e) => setEditBookmakerCode(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs font-mono uppercase text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Mise (% BK)
+                </label>
+                <input
+                  value={editStakePercent}
+                  onChange={(e) => setEditStakePercent(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              {editAccessType === "SINGLE" && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-albiceleste-300 mb-1">
+                    Prix (FCFA)
+                  </label>
+                  <input
+                    type="number"
+                    value={editPriceFcfa}
+                    onChange={(e) => setEditPriceFcfa(e.target.value)}
+                    className="w-full rounded-xl border border-albiceleste-400/40 bg-stadium-950 px-3 py-2 text-xs font-bold text-white"
+                  />
+                </div>
+              )}
+
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-albiceleste-300 mb-1">
+                  Date &amp; heure du coup d&apos;envoi
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editKickoffAt}
+                  onChange={(e) => setEditKickoffAt(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-slate-300 mb-1">
+                  Note
+                </label>
+                <textarea
+                  rows={2}
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingEdit}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-albiceleste-400 py-3 text-sm font-extrabold text-stadium-950 hover:bg-albiceleste-300 disabled:opacity-60 transition"
+            >
+              {savingEdit ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              Enregistrer les modifications
             </button>
           </form>
         </div>

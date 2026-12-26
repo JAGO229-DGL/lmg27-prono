@@ -4,6 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { SupportWidget } from "@/components/SupportWidget";
+import { LiveTicker, type TickerItem } from "@/components/LiveTicker";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activeCouponWhere } from "@/lib/coupons";
@@ -64,10 +65,34 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [user, activeMatchesCount] = await Promise.all([
+  const [user, activeCoupons] = await Promise.all([
     getCurrentUser(),
-    prisma.coupon.count({ where: activeCouponWhere() }),
+    prisma.coupon.findMany({
+      where: activeCouponWhere(),
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        accessType: true,
+        odds: true,
+      },
+      take: 12,
+    }),
   ]);
+
+  const activeMatchesCount = activeCoupons.length;
+  const tickerItems: TickerItem[] = activeCoupons.map((c) => ({
+    id: c.id,
+    label: c.title,
+    accessType: c.accessType,
+    odds: c.odds,
+    href:
+      c.accessType === "VIP"
+        ? "/coupons?tab=vip"
+        : c.accessType === "SINGLE"
+          ? "/coupons?tab=single"
+          : "/coupons?tab=free",
+  }));
 
   const navUser = user
     ? {
@@ -87,6 +112,8 @@ export default async function RootLayout({
       <body className="font-sans text-slate-100 antialiased selection:bg-albiceleste-400/30 selection:text-white flex flex-col min-h-screen pb-16 md:pb-0">
         {/* Bandeau fin aux couleurs du maillot LMG 27 */}
         <div className="h-1 w-full albiceleste-stripe-bar" />
+
+        <LiveTicker items={tickerItems} />
 
         <Navbar user={navUser} activeMatchesCount={activeMatchesCount} />
 

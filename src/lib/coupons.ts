@@ -17,14 +17,32 @@ export function isCouponExpired(coupon: {
 }
 
 /**
- * Filtre Prisma pour les coupons actifs disponibles sur le site (non commencés).
+ * Retourne true si le coupon est programmé pour une publication future.
+ */
+export function isCouponScheduled(coupon: {
+  publishAt?: Date | string | null;
+}): boolean {
+  if (!coupon.publishAt) return false;
+  const ts =
+    typeof coupon.publishAt === "string"
+      ? new Date(coupon.publishAt).getTime()
+      : coupon.publishAt.getTime();
+  return Number.isFinite(ts) && ts > Date.now();
+}
+
+/**
+ * Filtre Prisma pour les coupons actifs visibles publiquement (publiés et non commencés).
  */
 export function activeCouponWhere(
   extra: Prisma.CouponWhereInput = {}
 ): Prisma.CouponWhereInput {
+  const now = new Date();
   return {
     ...extra,
     status: "PENDING",
-    OR: [{ kickoffAt: null }, { kickoffAt: { gt: new Date() } }],
+    AND: [
+      { OR: [{ kickoffAt: null }, { kickoffAt: { gt: now } }] },
+      { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+    ],
   };
 }

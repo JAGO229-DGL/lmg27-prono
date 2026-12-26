@@ -41,6 +41,9 @@ export async function GET(
       competition: coupon.competition,
       odds: coupon.odds,
       confidence: coupon.confidence,
+      riskLevel: coupon.riskLevel,
+      bookmaker: coupon.bookmaker,
+      stakePercent: coupon.stakePercent,
       accessType: coupon.accessType,
       priceFcfa: coupon.priceFcfa,
       status: coupon.status,
@@ -79,8 +82,41 @@ export async function PATCH(
   if (typeof body.title === "string" && body.title.trim()) {
     updateData.title = body.title.trim();
   }
+  if (typeof body.competition === "string" && body.competition.trim()) {
+    updateData.competition = body.competition.trim();
+  }
   if (typeof body.odds === "string" && body.odds.trim()) {
     updateData.odds = body.odds.trim();
+  }
+  if (typeof body.bookmaker === "string" && body.bookmaker.trim()) {
+    updateData.bookmaker = body.bookmaker.trim();
+  }
+  if (typeof body.bookmakerCode === "string") {
+    updateData.bookmakerCode = body.bookmakerCode.trim() || null;
+  }
+  if (typeof body.stakePercent === "string" && body.stakePercent.trim()) {
+    updateData.stakePercent = body.stakePercent.trim();
+  }
+  if (
+    typeof body.riskLevel === "string" &&
+    ["SAFE", "MEDIUM", "HIGH_ODDS", "LIVE"].includes(body.riskLevel.toUpperCase())
+  ) {
+    updateData.riskLevel = body.riskLevel.toUpperCase();
+  }
+  if (
+    typeof body.accessType === "string" &&
+    ["VIP", "SINGLE", "FREE"].includes(body.accessType.toUpperCase())
+  ) {
+    updateData.accessType = body.accessType.toUpperCase();
+  }
+  if (typeof body.note === "string") {
+    updateData.note = body.note.trim() || null;
+  }
+  if (typeof body.kickoffAt === "string") {
+    updateData.kickoffAt = body.kickoffAt ? new Date(body.kickoffAt) : null;
+  }
+  if (typeof body.publishAt === "string") {
+    updateData.publishAt = body.publishAt ? new Date(body.publishAt) : null;
   }
   if (typeof body.priceFcfa === "number") {
     updateData.priceFcfa = Math.max(0, Math.round(body.priceFcfa));

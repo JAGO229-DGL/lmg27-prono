@@ -7,12 +7,12 @@ import {
   Lock,
   Unlock,
   Clock,
-  Flame,
   Maximize2,
   Copy,
   Check,
   Ticket,
   Sparkles,
+  Building2,
 } from "lucide-react";
 import {
   COUPON_STATUS_META,
@@ -28,17 +28,41 @@ export interface CouponDTO {
   competition: string;
   odds: string;
   confidence: number;
+  riskLevel?: string; // "SAFE" | "MEDIUM" | "HIGH_ODDS" | "LIVE"
+  bookmaker?: string;
+  stakePercent?: string;
   accessType: string; // "VIP" | "SINGLE" | "FREE"
   priceFcfa: number;
   status: string; // "PENDING" | "WON" | "LOST"
   note: string | null;
   bookmakerCode: string | null;
   kickoffAt: string | Date | null;
+  publishAt?: string | Date | null;
+  isScheduled?: boolean;
   createdAt: string | Date;
   isUnlocked: boolean;
   previewImageUrl: string;
   hdImageUrl: string | null;
 }
+
+const RISK_META: Record<string, { label: string; cls: string }> = {
+  SAFE: {
+    label: "Safe",
+    cls: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
+  },
+  MEDIUM: {
+    label: "Combiné",
+    cls: "bg-sky-500/15 text-sky-300 border-sky-400/30",
+  },
+  HIGH_ODDS: {
+    label: "Grosse Cote",
+    cls: "bg-orange-500/15 text-orange-300 border-orange-400/35",
+  },
+  LIVE: {
+    label: "Live",
+    cls: "bg-rose-500/15 text-rose-300 border-rose-400/35",
+  },
+};
 
 export function CouponCard({ coupon }: { coupon: CouponDTO }) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -46,6 +70,10 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
 
   const statusMeta =
     COUPON_STATUS_META[coupon.status] || COUPON_STATUS_META.PENDING;
+  const riskMeta =
+    RISK_META[(coupon.riskLevel || "SAFE").toUpperCase()] || RISK_META.SAFE;
+  const bookmaker = coupon.bookmaker || "1xBet";
+  const stakePercent = coupon.stakePercent || "3";
 
   const isVipCard = coupon.accessType === "VIP";
   const isFreeCard = coupon.accessType === "FREE";
@@ -72,7 +100,7 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
       >
         {/* Header badges */}
         <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 border-b border-white/5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {isVipCard ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-vip-400/20 border border-vip-400/40 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-vip-300">
                 <Crown className="h-3 w-3" />
@@ -89,10 +117,16 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
                 Unique · {formatFcfa(coupon.priceFcfa)}
               </span>
             )}
+
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${riskMeta.cls}`}
+            >
+              {riskMeta.label}
+            </span>
           </div>
 
           <span
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusMeta.className}`}
+            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusMeta.className}`}
           >
             {statusMeta.label}
           </span>
@@ -100,40 +134,30 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
 
         {/* Title & meta */}
         <div className="px-5 pt-3.5 pb-3 space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-albiceleste-300/90">
-                {coupon.sport} · {coupon.competition}
-              </p>
-              <h3 className="font-display text-2xl font-extrabold leading-tight text-white mt-0.5">
-                {coupon.title}
-              </h3>
-            </div>
-            <div className="shrink-0 rounded-2xl border border-albiceleste-400/30 bg-stadium-950/90 px-3 py-1.5 text-center">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                Cote
-              </p>
-              <p className="font-display text-2xl font-extrabold leading-none text-albiceleste-300">
-                {coupon.odds}
-              </p>
-            </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-albiceleste-300/90">
+              {coupon.sport} · {coupon.competition}
+            </p>
+            <h3 className="font-display text-2xl font-extrabold leading-tight text-white mt-0.5">
+              {coupon.title}
+            </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              <Flame className="h-3.5 w-3.5 text-vip-400" />
-              Confiance <strong className="text-white">{coupon.confidence}%</strong>
-            </span>
             {coupon.kickoffAt && (
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5 text-albiceleste-400" />
                 {formatShortDateFr(coupon.kickoffAt)}
               </span>
             )}
+            <span className="inline-flex items-center gap-1">
+              <Building2 className="h-3.5 w-3.5 text-vip-400" />
+              <strong className="text-slate-200">{bookmaker}</strong>
+            </span>
           </div>
         </div>
 
-        {/* Contenu : Ticket complet si débloqué, sinon panneau d'accès propre (style maitredufoot) */}
+        {/* Contenu : Ticket complet si débloqué, sinon panneau d'accès propre */}
         {coupon.isUnlocked && coupon.hdImageUrl ? (
           <div className="px-5 pb-5 mt-auto space-y-3">
             <div
@@ -161,17 +185,37 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
               </p>
             )}
 
+            {/* Pied de carte : Cote totale + Mise conseillée (% BK) */}
+            <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-stadium-950/85 p-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Cote totale
+                </p>
+                <p className="font-display text-2xl font-extrabold text-albiceleste-300 leading-tight">
+                  {coupon.odds}
+                </p>
+              </div>
+              <div className="border-l border-white/10 pl-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Mise conseillée
+                </p>
+                <p className="font-display text-2xl font-extrabold text-white leading-tight">
+                  {stakePercent} % BK
+                </p>
+              </div>
+            </div>
+
             {coupon.bookmakerCode && (
-              <div className="flex items-center justify-between rounded-xl border border-albiceleste-400/25 bg-albiceleste-500/10 px-3 py-2">
+              <div className="flex items-center justify-between rounded-xl border border-albiceleste-400/25 bg-albiceleste-500/10 px-3.5 py-2.5">
                 <div className="text-xs">
-                  <span className="text-slate-400">Code : </span>
-                  <span className="font-mono font-bold tracking-wider text-white">
+                  <span className="text-slate-400">{bookmaker} : </span>
+                  <span className="font-mono text-sm font-extrabold tracking-wider text-white">
                     {coupon.bookmakerCode}
                   </span>
                 </div>
                 <button
                   onClick={handleCopyCode}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-albiceleste-300 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-lg bg-albiceleste-400/20 px-2.5 py-1 text-xs font-bold text-albiceleste-200 hover:bg-albiceleste-400/35 transition"
                 >
                   {copied ? (
                     <>
@@ -187,14 +231,6 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
                 </button>
               </div>
             )}
-
-            <button
-              onClick={() => setModalOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-albiceleste-400/35 bg-albiceleste-500/15 py-2.5 text-sm font-bold text-albiceleste-200 hover:bg-albiceleste-500/25 transition"
-            >
-              <Maximize2 className="h-4 w-4" />
-              Ouvrir le ticket
-            </button>
           </div>
         ) : (
           <div className="px-5 pb-5 mt-auto space-y-3">
@@ -208,8 +244,8 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
               </p>
               <p className="text-xs text-slate-400 leading-relaxed">
                 {isVipCard
-                  ? "Ticket complet + code coupon débloqués immédiatement dès l'activation de votre Pass VIP."
-                  : `Ticket complet + code coupon débloqués immédiatement après paiement de ${formatFcfa(coupon.priceFcfa)} via SasPay.`}
+                  ? `Ticket complet + code ${bookmaker} débloqués immédiatement dès l'activation de votre Pass VIP.`
+                  : `Ticket complet + code ${bookmaker} débloqués immédiatement après paiement de ${formatFcfa(coupon.priceFcfa)} via SasPay.`}
               </p>
 
               {isVipCard ? (

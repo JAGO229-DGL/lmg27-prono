@@ -10,20 +10,29 @@ import {
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
 import { CouponCard, type CouponDTO } from "@/components/CouponCard";
+import {
+  ResultProofsClient,
+  type ResultProofDTO,
+} from "@/components/ResultProofsClient";
 import { formatShortDateFr } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 
 export default async function ResultatsPage() {
-  const [user, settledCoupons] = await Promise.all([
+  const [user, settledCoupons, rawProofs] = await Promise.all([
     getCurrentUser(),
     prisma.coupon.findMany({
       where: { status: { in: ["WON", "LOST"] } },
       orderBy: { updatedAt: "desc" },
     }),
+    prisma.resultProof.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 40,
+    }),
   ]);
 
-  const userIsVip = isVipActive(user?.vipExpiresAt) || user?.role === "ADMIN";
+  const isAdmin = user?.role === "ADMIN";
+  const userIsVip = isVipActive(user?.vipExpiresAt) || isAdmin;
 
   const wonCoupons = settledCoupons.filter((c) => c.status === "WON");
   const lostCoupons = settledCoupons.filter((c) => c.status === "LOST");
@@ -48,6 +57,9 @@ export default async function ResultatsPage() {
     competition: c.competition,
     odds: c.odds,
     confidence: c.confidence,
+    riskLevel: c.riskLevel,
+    bookmaker: c.bookmaker,
+    stakePercent: c.stakePercent,
     accessType: c.accessType,
     priceFcfa: c.priceFcfa,
     status: c.status,
@@ -58,6 +70,15 @@ export default async function ResultatsPage() {
     isUnlocked: true,
     previewImageUrl: `/api/coupons/${c.id}/preview`,
     hdImageUrl: `/api/coupons/${c.id}/image`,
+  }));
+
+  const proofs: ResultProofDTO[] = rawProofs.map((p) => ({
+    id: p.id,
+    title: p.title,
+    category: p.category,
+    odds: p.odds,
+    dateLabel: p.dateLabel,
+    imageUrl: `/api/result-proofs/${p.id}/image`,
   }));
 
   return (
@@ -74,7 +95,7 @@ export default async function ResultatsPage() {
           </h1>
           <p className="text-sm text-slate-300 max-w-2xl">
             Statistiques calculées en temps réel sur nos coupons clôturés et
-            captures des tickets validés.
+            captures officielles des tickets validés.
           </p>
         </div>
 
@@ -142,13 +163,16 @@ export default async function ResultatsPage() {
         </div>
       </div>
 
-      {/* Tickets Validés */}
+      {/* Preuves & Captures des Résultats (upload direct Admin + galerie publique) */}
+      <ResultProofsClient initialProofs={proofs} isAdmin={isAdmin} />
+
+      {/* Coupons marqués Validés */}
       {wonCards.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-vip-400" />
+            <Trophy className="h-5 w-5 text-albiceleste-400" />
             <h2 className="font-display text-3xl font-extrabold uppercase text-white">
-              Tickets Validés ({wonCards.length})
+              Coupons Clôturés Gagnés ({wonCards.length})
             </h2>
           </div>
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -177,8 +201,9 @@ export default async function ResultatsPage() {
                 <tr>
                   <th className="px-5 py-3.5">Match / Coupon</th>
                   <th className="px-5 py-3.5">Catégorie</th>
-                  <th className="px-5 py-3.5">Compétition</th>
+                  <th className="px-5 py-3.5">Bookmaker</th>
                   <th className="px-5 py-3.5">Cote</th>
+                  <th className="px-5 py-3.5">Mise</th>
                   <th className="px-5 py-3.5">Résultat</th>
                 </tr>
               </thead>
@@ -188,7 +213,7 @@ export default async function ResultatsPage() {
                     <td className="px-5 py-3.5">
                       <p className="font-bold text-white">{c.title}</p>
                       <p className="text-xs text-slate-400">
-                        {formatShortDateFr(c.kickoffAt || c.createdAt)}
+                        {c.competition} · {formatShortDateFr(c.kickoffAt || c.createdAt)}
                       </p>
                     </td>
                     <td className="px-5 py-3.5">
@@ -209,10 +234,13 @@ export default async function ResultatsPage() {
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-slate-300">
-                      {c.competition}
+                      {c.bookmaker || "1xBet"}
                     </td>
                     <td className="px-5 py-3.5 font-display text-xl font-extrabold text-vip-300">
                       {c.odds}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-300">
+                      {c.stakePercent || "3"} %
                     </td>
                     <td className="px-5 py-3.5">
                       <span

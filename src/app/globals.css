@@ -67,3 +67,21 @@
   border: 1px solid rgba(245, 196, 81, 0.35);
   backdrop-filter: blur(12px);
 }
+
+@keyframes lmgTickerScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.ticker-track {
+  width: max-content;
+  animation: lmgTickerScroll 36s linear infinite;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}

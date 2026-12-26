@@ -48,12 +48,16 @@ model Coupon {
   competition      String           @default("Multi-Ligues")
   odds             String
   confidence       Int              @default(85)
+  riskLevel        String           @default("SAFE") // "SAFE" | "MEDIUM" | "HIGH_ODDS" | "LIVE"
+  bookmaker        String           @default("1xBet")
+  stakePercent     String           @default("3")
   accessType       String           @default("VIP") // "VIP" | "SINGLE" | "FREE"
-  priceFcfa        Int              @default(0) // 500 or 1000 for SINGLE, 0 for VIP/FREE
+  priceFcfa        Int              @default(0) // 1000 for SINGLE, 0 for VIP/FREE
   status           String           @default("PENDING") // "PENDING" | "WON" | "LOST"
   note             String?
   bookmakerCode    String?
   kickoffAt        DateTime?
+  publishAt        DateTime?
   privateImageFile String
   previewImagePath String
   isFeatured       Boolean          @default(false)
@@ -119,4 +123,14 @@ model SupportMessage {
   status    String   @default("OPEN") // "OPEN" | "RESOLVED"
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model ResultProof {
+  id        String   @id @default(cuid())
+  title     String
+  category  String   @default("VIP") // "VIP" | "SINGLE" | "FREE"
+  odds      String
+  dateLabel String   @default("Aujourd'hui")
+  imageFile String
+  createdAt DateTime @default(now())
 }

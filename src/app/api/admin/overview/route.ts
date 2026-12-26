@@ -3,13 +3,56 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, isVipActive } from "@/lib/auth";
 import { getSasPayMode } from "@/lib/saspay";
 
-export async function GET() {
+function getPeriodBounds(period: string): { gte?: Date; lt?: Date } {
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  if (period === "yesterday") {
+    const startOfYesterday = new Date(startOfToday.getTime() - 86_400_000);
+    return { gte: startOfYesterday, lt: startOfToday };
+  }
+  if (period === "today") {
+    return { gte: startOfToday };
+  }
+  if (period === "week") {
+    return { gte: new Date(now.getTime() - 7 * 86_400_000) };
+  }
+  if (period === "month") {
+    return { gte: new Date(now.getTime() - 30 * 86_400_000) };
+  }
+  return {};
+}
+
+export async function GET(request: Request) {
   const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
   }
 
-  const [users, transactions, couponsCount, paidSum] = await Promise.all([
+  const { searchParams } = new URL(request.url);
+  const period = searchParams.get("period") || "all"; // yesterday | today | week | month | all
+  const bounds = getPeriodBounds(period);
+  const dateFilter =
+    bounds.gte || bounds.lt
+      ? {
+          ...(bounds.gte ? { gte: bounds.gte } : {}),
+          ...(bounds.lt ? { lt: bounds.lt } : {}),
+        }
+      : undefined;
+
+  const [
+    users,
+    transactions,
+    couponsCount,
+    paidSum,
+    singleSalesCount,
+    vipSalesCount,
+    newUsersCount,
+  ] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       select: {
@@ -35,9 +78,32 @@ export async function GET() {
     }),
     prisma.coupon.count(),
     prisma.transaction.aggregate({
-      where: { status: "PAID" },
+      where: {
+        status: "PAID",
+        ...(dateFilter ? { paidAt: dateFilter } : {}),
+      },
       _sum: { amountFcfa: true },
       _count: true,
+    }),
+    prisma.transaction.count({
+      where: {
+        status: "PAID",
+        type: "SINGLE",
+        ...(dateFilter ? { paidAt: dateFilter } : {}),
+      },
+    }),
+    prisma.transaction.count({
+      where: {
+        status: "PAID",
+        type: "VIP",
+        ...(dateFilter ? { paidAt: dateFilter } : {}),
+      },
+    }),
+    prisma.user.count({
+      where: {
+        role: "USER",
+        ...(dateFilter ? { createdAt: dateFilter } : {}),
+      },
     }),
   ]);
 
@@ -46,11 +112,15 @@ export async function GET() {
   ).length;
 
   return NextResponse.json({
+    period,
     saspayMode: getSasPayMode(),
     kpis: {
       totalRevenueFcfa: paidSum._sum.amountFcfa || 0,
       paidTransactions: paidSum._count || 0,
-      totalUsers: users.length,
+      singleSalesCount,
+      vipSalesCount,
+      newUsersCount,
+      totalUsers: users.filter((u) => u.role !== "ADMIN").length,
       activeVipCount,
       couponsCount,
     },
@@ -59,10 +129,6 @@ export async function GET() {
   });
 }
 
-/**
- * Permet à l'admin d'accorder ou prolonger manuellement un VIP à un membre
- * (pratique si un client a payé directement via WhatsApp / Mobile Money hors ligne).
- */
 export async function POST(request: Request) {
   const admin = await requireAdmin();
   if (!admin) {
