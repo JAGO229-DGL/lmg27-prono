@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { prisma } from "@/lib/prisma";
 
 const VAPID_PUB_KEY_SETTING = "vapid_public_key";

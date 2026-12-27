@@ -3,7 +3,7 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ["jimp", "@prisma/client", "bcryptjs"],
+  serverExternalPackages: ["jimp", "@prisma/client", "bcryptjs", "web-push"],
 };
 
 export default nextConfig;
