@@ -247,9 +247,9 @@ async function main() {
     });
   }
 
-  // Mettre tous les matchs uniques existants à 1 000 FCFA
+  // Sécurité : remplir uniquement les matchs uniques sans prix (sans jamais écraser les 1 000 F ou 2 000 F)
   await prisma.coupon.updateMany({
-    where: { accessType: "SINGLE" },
+    where: { accessType: "SINGLE", priceFcfa: { lte: 0 } },
     data: { priceFcfa: 1000 },
   });
 
