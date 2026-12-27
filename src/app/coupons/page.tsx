@@ -66,6 +66,7 @@ export default async function CouponsPage() {
       accessType: c.accessType,
       priceFcfa: c.priceFcfa,
       status: c.status,
+      matches: c.matches,
       note: c.note,
       bookmakerCode: isUnlocked ? c.bookmakerCode : null,
       kickoffAt: c.kickoffAt ? c.kickoffAt.toISOString() : null,

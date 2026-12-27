@@ -138,6 +138,7 @@ export default function AdminPage() {
   const [bookmakerCode, setBookmakerCode] = useState("");
   const [kickoffAt, setKickoffAt] = useState("");
   const [publishAt, setPublishAt] = useState("");
+  const [matches, setMatches] = useState("");
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
@@ -155,6 +156,7 @@ export default function AdminPage() {
   const [editAccessType, setEditAccessType] = useState<"VIP" | "SINGLE" | "FREE">("VIP");
   const [editPriceFcfa, setEditPriceFcfa] = useState("1000");
   const [editKickoffAt, setEditKickoffAt] = useState("");
+  const [editMatches, setEditMatches] = useState("");
   const [editNote, setEditNote] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -213,6 +215,7 @@ export default function AdminPage() {
     setEditAccessType(c.accessType as "VIP" | "SINGLE" | "FREE");
     setEditPriceFcfa(String(c.priceFcfa || 1000));
     setEditKickoffAt(toDatetimeLocal(c.kickoffAt));
+    setEditMatches(c.matches || "");
     setEditNote(c.note || "");
   }
 
@@ -238,6 +241,7 @@ export default function AdminPage() {
           kickoffAt: editKickoffAt
             ? new Date(editKickoffAt).toISOString()
             : "",
+          matches: editMatches,
           note: editNote,
         }),
       });
@@ -276,6 +280,7 @@ export default function AdminPage() {
       fd.append("bookmakerCode", bookmakerCode);
       fd.append("kickoffAt", kickoffAt ? new Date(kickoffAt).toISOString() : "");
       fd.append("publishAt", publishAt ? new Date(publishAt).toISOString() : "");
+      fd.append("matches", matches);
       fd.append("note", note);
       fd.append("isFeatured", "true");
 
@@ -293,6 +298,7 @@ export default function AdminPage() {
         setTitle("");
         setOdds("");
         setBookmakerCode("");
+        setMatches("");
         setNote("");
         setPublishAt("");
         setFile(null);
@@ -925,6 +931,19 @@ export default function AdminPage() {
                   value={publishAt}
                   onChange={(e) => setPublishAt(e.target.value)}
                   className="w-full rounded-xl border border-white/10 bg-stadium-900 px-3 py-1.5 text-xs text-white"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-albiceleste-300 mb-1">
+                  Matchs du ticket (1 match par ligne)
+                </label>
+                <textarea
+                  rows={2}
+                  value={matches}
+                  onChange={(e) => setMatches(e.target.value)}
+                  placeholder={"Ex:\nENPPI vs Banque nationale d'Égypte\nAl Nassr vs Al Wasl"}
+                  className="w-full rounded-xl border border-albiceleste-400/35 bg-stadium-950 px-3 py-2 text-xs text-white"
                 />
               </div>
 
@@ -1694,6 +1713,19 @@ export default function AdminPage() {
                   value={editKickoffAt}
                   onChange={(e) => setEditKickoffAt(e.target.value)}
                   className="w-full rounded-xl border border-white/15 bg-stadium-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold uppercase text-albiceleste-300 mb-1">
+                  Matchs du ticket (1 match par ligne)
+                </label>
+                <textarea
+                  rows={3}
+                  value={editMatches}
+                  onChange={(e) => setEditMatches(e.target.value)}
+                  placeholder={"ENPPI vs Banque nationale d'Égypte\nAl Nassr vs Al Wasl"}
+                  className="w-full rounded-xl border border-albiceleste-400/35 bg-stadium-950 px-3 py-2 text-xs text-white"
                 />
               </div>
 

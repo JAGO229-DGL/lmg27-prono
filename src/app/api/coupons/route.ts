@@ -62,6 +62,7 @@ export async function GET(request: Request) {
         accessType: c.accessType,
         priceFcfa: c.priceFcfa,
         status: c.status,
+        matches: c.matches,
         note: c.note,
         bookmakerCode: isUnlocked ? c.bookmakerCode : null,
         kickoffAt: c.kickoffAt,
@@ -116,6 +117,7 @@ export async function POST(request: Request) {
     const stakePercent = String(formData.get("stakePercent") || "3").trim() || "3";
     const accessType = String(formData.get("accessType") || "VIP").toUpperCase();
     const rawPrice = Number(formData.get("priceFcfa") || 0);
+    const matches = String(formData.get("matches") || "").trim() || null;
     const note = String(formData.get("note") || "").trim() || null;
     const bookmakerCode =
       String(formData.get("bookmakerCode") || "").trim() || null;
@@ -176,6 +178,7 @@ export async function POST(request: Request) {
         accessType,
         priceFcfa,
         status: "PENDING",
+        matches,
         note,
         bookmakerCode,
         kickoffAt: kickoffRaw ? new Date(kickoffRaw) : null,

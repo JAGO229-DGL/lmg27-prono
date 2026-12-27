@@ -47,6 +47,7 @@ export async function GET(
       accessType: coupon.accessType,
       priceFcfa: coupon.priceFcfa,
       status: coupon.status,
+      matches: coupon.matches,
       note: coupon.note,
       bookmakerCode: isUnlocked ? coupon.bookmakerCode : null,
       kickoffAt: coupon.kickoffAt,
@@ -108,6 +109,9 @@ export async function PATCH(
     ["VIP", "SINGLE", "FREE"].includes(body.accessType.toUpperCase())
   ) {
     updateData.accessType = body.accessType.toUpperCase();
+  }
+  if (typeof body.matches === "string") {
+    updateData.matches = body.matches.trim() || null;
   }
   if (typeof body.note === "string") {
     updateData.note = body.note.trim() || null;

@@ -13,6 +13,7 @@ import {
   Ticket,
   Sparkles,
   Building2,
+  Camera,
 } from "lucide-react";
 import {
   COUPON_STATUS_META,
@@ -34,6 +35,7 @@ export interface CouponDTO {
   accessType: string; // "VIP" | "SINGLE" | "FREE"
   priceFcfa: number;
   status: string; // "PENDING" | "WON" | "LOST"
+  matches?: string | null;
   note: string | null;
   bookmakerCode: string | null;
   kickoffAt: string | Date | null;
@@ -77,6 +79,10 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
 
   const isVipCard = coupon.accessType === "VIP";
   const isFreeCard = coupon.accessType === "FREE";
+  const matchList = (coupon.matches || "")
+    .split(/\r?\n/)
+    .map((m) => m.trim())
+    .filter(Boolean);
 
   async function handleCopyCode() {
     if (!coupon.bookmakerCode) return;
@@ -153,6 +159,10 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
             <span className="inline-flex items-center gap-1">
               <Building2 className="h-3.5 w-3.5 text-vip-400" />
               <strong className="text-slate-200">{bookmaker}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-300">
+              <Camera className="h-3.5 w-3.5 text-albiceleste-300" />
+              Capture officielle
             </span>
           </div>
         </div>
@@ -234,43 +244,111 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
           </div>
         ) : (
           <div className="px-5 pb-5 mt-auto space-y-3">
-            <div className="rounded-2xl border border-albiceleste-400/20 bg-stadium-950/85 p-5 text-center space-y-3">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-bold text-slate-300">
-                <Lock className="h-3.5 w-3.5 text-albiceleste-400" />
-                {isVipCard ? "Réservé aux abonnés VIP" : "Pronostic prêt à jouer"}
+            {/* Encadré Matchs du ticket + Pronostic masqué */}
+            <div className="rounded-2xl border border-albiceleste-400/20 bg-stadium-950/90 p-3.5 space-y-3">
+              {/* En-tête Match / Combiné + Badge Pronostic Masqué */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                  <span aria-hidden="true">⚽</span>
+                  {matchList.length > 1
+                    ? `Combiné · ${matchList.length} matchs`
+                    : "Match du ticket"}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                  <Lock className="h-2.5 w-2.5" />
+                  Pronostic masqué
+                </span>
               </div>
-              <p className="font-display text-4xl font-extrabold text-vip-300">
-                Cote {coupon.odds}
-              </p>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                {isVipCard
-                  ? `Ticket complet + code ${bookmaker} débloqués immédiatement dès l'activation de votre Pass VIP.`
-                  : `Ticket complet + code ${bookmaker} débloqués immédiatement après paiement de ${formatFcfa(coupon.priceFcfa)} via SasPay.`}
-              </p>
 
+              {/* Liste des matchs avec cadenas */}
+              {matchList.length > 0 && (
+                <div className="space-y-2">
+                  {matchList.map((matchName, idx) => (
+                    <div
+                      key={`${coupon.id}-m-${idx}`}
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-white/10 bg-stadium-900/90 px-3 py-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
+                            isVipCard
+                              ? "bg-vip-400/20 text-vip-300 border border-vip-400/35"
+                              : "bg-albiceleste-500/20 text-albiceleste-300 border border-albiceleste-400/35"
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-white leading-snug">
+                          {matchName}
+                        </span>
+                      </div>
+                      <span
+                        title="Pronostic masqué avant déblocage"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-vip-300"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Capture floutée (impossible à lire avant déblocage) */}
+              <div className="relative aspect-[16/10] overflow-hidden rounded-xl border border-white/10 bg-stadium-900 select-none">
+                <img
+                  src={coupon.previewImageUrl}
+                  alt="Capture floutée du coupon"
+                  draggable={false}
+                  className="h-full w-full object-cover object-top scale-110 blur-[9px] brightness-75 pointer-events-none select-none"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-stadium-950/85 via-stadium-950/35 to-stadium-950/45 flex items-center justify-center p-3">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-stadium-950/85 backdrop-blur-sm px-3.5 py-1.5 text-[11px] font-extrabold text-white shadow-lg">
+                    <Lock className="h-3.5 w-3.5 text-vip-300" />
+                    Capture floutée · Débloquez pour voir
+                  </div>
+                </div>
+              </div>
+
+              {/* Cote + Capture incluse */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Cote
+                  </span>
+                  <span className="font-display text-3xl font-extrabold text-vip-300 leading-none">
+                    {coupon.odds}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
+                  <Camera className="h-3.5 w-3.5" />
+                  Capture {bookmaker} incluse
+                </span>
+              </div>
+
+              {/* Boutons d'action */}
               {isVipCard ? (
                 <Link
                   href="/vip"
                   className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-vip-300 to-vip-500 py-2.5 text-sm font-extrabold text-stadium-950 shadow-glow-vip hover:brightness-105 transition"
                 >
                   <Crown className="h-4 w-4" />
-                  Devenir VIP
+                  Débloquer avec le VIP
                 </Link>
               ) : (
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="flex items-center gap-2">
                   <Link
                     href={`/checkout?type=SINGLE&couponId=${coupon.id}`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-albiceleste-400 to-albiceleste-600 py-2.5 px-3 text-xs sm:text-sm font-extrabold text-white shadow-glow hover:from-albiceleste-300 hover:to-albiceleste-500 transition"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-albiceleste-400 to-albiceleste-600 py-2.5 px-3 text-xs sm:text-sm font-extrabold text-white shadow-glow hover:from-albiceleste-300 hover:to-albiceleste-500 transition"
                   >
-                    <Unlock className="h-3.5 w-3.5" />
+                    <Lock className="h-3.5 w-3.5" />
                     Débloquer · {formatFcfa(coupon.priceFcfa)}
                   </Link>
                   <Link
                     href="/vip"
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-vip-400/35 bg-vip-400/10 py-2.5 px-3 text-xs sm:text-sm font-bold text-vip-300 hover:bg-vip-400/20 transition"
+                    className="shrink-0 inline-flex items-center justify-center gap-1 rounded-xl border border-vip-400/40 bg-vip-400/15 py-2.5 px-3.5 text-xs sm:text-sm font-extrabold text-vip-300 hover:bg-vip-400/25 transition"
                   >
                     <Crown className="h-3.5 w-3.5" />
-                    Inclus VIP
+                    VIP
                   </Link>
                 </div>
               )}

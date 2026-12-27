@@ -60,10 +60,10 @@ export async function saveCouponScreenshot(
   try {
     const img = await Jimp.read(buffer);
     img.scaleToFit(720, 900);
-    img.pixelate(14);
-    img.blur(18);
-    img.brightness(-0.18);
-    img.quality(70);
+    img.pixelate(22);
+    img.blur(26);
+    img.brightness(-0.22);
+    img.quality(65);
     await img.writeAsync(previewFullPath);
   } catch {
     const fallback = new Jimp(640, 820, 0x0c1729ff);
