@@ -24,11 +24,13 @@ import {
   Clock,
   MessageSquare,
   Activity,
+  Megaphone,
 } from "lucide-react";
 import { formatDateFr, formatFcfa, formatShortDateFr } from "@/lib/plans";
 import type { CouponDTO } from "@/components/CouponCard";
 import type { PublicSiteSettings } from "@/lib/settings";
 import { AdminVipPresencePanel } from "@/components/AdminVipPresencePanel";
+import { AdminVipBroadcastPanel } from "@/components/AdminVipBroadcastPanel";
 
 type TabKey = "coupons" | "presence" | "payments" | "support" | "settings";
 type PeriodKey = "yesterday" | "today" | "week" | "month" | "all";
@@ -123,6 +125,7 @@ export default function AdminPage() {
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
   const [supportMessages, setSupportMessages] = useState<SupportRow[]>([]);
   const [vipOnlineCount, setVipOnlineCount] = useState<number>(0);
+  const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     msg: string;
@@ -517,6 +520,14 @@ export default function AdminPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setBroadcastModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-vip-300 to-vip-500 px-4 py-1.5 text-xs font-extrabold text-stadium-950 shadow-glow-vip hover:brightness-105 transition"
+          >
+            <Megaphone className="h-3.5 w-3.5" />
+            Envoyer à tous les VIP
+          </button>
           <Link
             href="/chat-vip"
             className="inline-flex items-center gap-1.5 rounded-full border border-vip-400/40 bg-vip-400/15 px-4 py-1.5 text-xs font-bold text-vip-300 hover:bg-vip-400/25 transition"
@@ -694,9 +705,12 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {/* ONGLET PRÉSENCE VIP EN DIRECT */}
+      {/* ONGLET PRÉSENCE VIP EN DIRECT + ENVOI GROUPÉ */}
       {tab === "presence" && (
-        <AdminVipPresencePanel onOnlineCountChange={setVipOnlineCount} />
+        <div className="space-y-6">
+          <AdminVipBroadcastPanel />
+          <AdminVipPresencePanel onOnlineCountChange={setVipOnlineCount} />
+        </div>
       )}
 
       {/* ONGLET PRINCIPAL : VUE 2 COLONNES (PUBLIER À GAUCHE + VALIDER À DROITE) */}
@@ -1591,6 +1605,29 @@ export default function AdminPage() {
                 : "Mettre à jour mes identifiants Admin"}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* MODALE D'ENVOI GROUPÉ À TOUS LES ABONNÉS VIP */}
+      {broadcastModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stadium-950/90 backdrop-blur-md p-4"
+          onClick={() => setBroadcastModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setBroadcastModalOpen(false)}
+              aria-label="Fermer"
+              className="absolute top-4 right-4 z-10 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-stadium-950/80 text-white hover:bg-white/10"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <AdminVipBroadcastPanel />
+          </div>
         </div>
       )}
 

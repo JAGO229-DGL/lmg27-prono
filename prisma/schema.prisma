@@ -25,11 +25,12 @@ model User {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  purchases    CouponPurchase[]
-  transactions Transaction[]
-  coupons      Coupon[]          @relation("AdminCoupons")
-  vipMessages  VipChatMessage[]
-  activityLogs UserActivityLog[]
+  purchases         CouponPurchase[]
+  transactions      Transaction[]
+  coupons           Coupon[]           @relation("AdminCoupons")
+  vipMessages       VipChatMessage[]
+  activityLogs      UserActivityLog[]
+  pushSubscriptions PushSubscription[]
 }
 
 model VipPlan {
@@ -152,6 +153,7 @@ model VipChatMessage {
   audioFile        String?
   audioMimeType    String?
   audioDurationSec Int?
+  isBroadcast      Boolean          @default(false)
   replyToId        String?
   createdAt        DateTime         @default(now())
 
@@ -172,4 +174,19 @@ model UserActivityLog {
 
   @@index([userId, createdAt])
   @@index([createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

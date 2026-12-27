@@ -14,6 +14,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { CouponCard, type CouponDTO } from "@/components/CouponCard";
+import { PushAlertButton } from "@/components/PushAlertButton";
 import { formatDateFr, formatFcfa } from "@/lib/plans";
 
 interface AccountData {
@@ -183,6 +184,11 @@ export default function ComptePage() {
           )}
         </div>
       </div>
+
+      {/* Bandeau d'activation des notifications Push téléphone pour les VIP actifs */}
+      {user.isVip && user.role !== "ADMIN" && (
+        <PushAlertButton variant="banner" />
+      )}
 
       {/* Coupons VIP débloqués */}
       {unlockedVipCoupons.length > 0 && (

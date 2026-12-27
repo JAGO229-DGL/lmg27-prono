@@ -29,6 +29,12 @@ export const metadata: Metadata = {
   title: "LMG 27 Prono — Pronostics Sportifs, Matchs Uniques & VIP",
   description:
     "Pronostics gratuits du jour, matchs uniques à 1 000 FCFA et abonnements VIP tout inclus sur LMG 27 Prono.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "LMG 27 Prono",
+  },
   icons: {
     icon: "/images/lmg27-jersey.jpg",
     apple: "/images/lmg27-jersey.jpg",

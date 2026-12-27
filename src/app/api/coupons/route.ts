@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive, requireAdmin } from "@/lib/auth";
 import { saveCouponScreenshot } from "@/lib/image-blur";
 import { isCouponExpired, isCouponScheduled } from "@/lib/coupons";
+import { sendPushToActiveVips } from "@/lib/web-push";
 
 export async function GET(request: Request) {
   try {
@@ -189,6 +190,16 @@ export async function POST(request: Request) {
         authorId: admin.id,
       },
     });
+
+    // Notification Push automatique sur les téléphones des abonnés VIP lors d'un nouveau coupon VIP
+    if (accessType === "VIP" && !isCouponScheduled(coupon)) {
+      sendPushToActiveVips({
+        title: "👑 Nouveau coupon VIP LMG 27 !",
+        body: `${coupon.title} · Cote ${coupon.odds} (${coupon.bookmaker}). Ouvrez vite avant le coup d'envoi !`,
+        url: "/coupons?tab=vip",
+        tag: `lmg27-vip-coupon-${coupon.id}`,
+      }).catch((e) => console.error("VIP coupon push error:", e));
+    }
 
     return NextResponse.json({ coupon }, { status: 201 });
   } catch (err) {

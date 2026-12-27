@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
+import { sendPushToActiveVips } from "@/lib/web-push";
 
 function getVipAudioDir(): string {
   const root =
@@ -35,6 +36,7 @@ function serializeMessage(m: {
   content: string;
   audioFile: string | null;
   audioDurationSec: number | null;
+  isBroadcast: boolean;
   createdAt: Date;
   user: { id: string; name: string; role: string };
   replyTo: {
@@ -49,6 +51,7 @@ function serializeMessage(m: {
     content: m.content,
     audioUrl: m.audioFile ? `/api/vip-chat/${m.id}/audio` : null,
     audioDurationSec: m.audioDurationSec,
+    isBroadcast: m.isBroadcast,
     createdAt: m.createdAt,
     author: {
       id: m.user.id,
@@ -212,6 +215,22 @@ export async function POST(request: Request) {
       where: { id: user.id },
       data: { lastVipChatReadAt: new Date() },
     });
+
+    // Quand l'Admin écrit ou envoie un vocal dans le Chat VIP, pousser une vraie notification téléphone aux abonnés VIP
+    if (user.role === "ADMIN") {
+      const pushBody = audioFile
+        ? content
+          ? `🎤 Vocal (${audioDurationSec || 1}s) : ${content.slice(0, 120)}`
+          : `🎤 Nouveau message vocal (${audioDurationSec || 1}s) dans le Chat VIP`
+        : content.slice(0, 160);
+
+      sendPushToActiveVips({
+        title: "💬 Message de LMG 27 Admin",
+        body: pushBody,
+        url: "/chat-vip",
+        tag: `lmg27-chat-${created.id}`,
+      }).catch((e) => console.error("VIP chat push error:", e));
+    }
 
     return NextResponse.json(
       { message: serializeMessage(created) },

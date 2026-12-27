@@ -13,6 +13,7 @@ import {
   Gem,
 } from "lucide-react";
 import { CouponCard, type CouponDTO } from "./CouponCard";
+import { PushAlertButton } from "./PushAlertButton";
 
 type CategoryTab = "free" | "single1000" | "single2000" | "vip";
 
@@ -382,7 +383,8 @@ export function CouponsFeedClient({
               </div>
             </div>
           ) : vipList.length > 0 ? (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              <PushAlertButton variant="banner" />
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <h2 className="font-display text-3xl font-extrabold uppercase text-white">
                   Vos Tickets VIP ({vipList.length})

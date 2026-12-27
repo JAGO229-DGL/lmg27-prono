@@ -13,15 +13,16 @@ import {
   MessageSquare,
   Mic,
   Square,
-  Bell,
-  BellRing,
+  Megaphone,
 } from "lucide-react";
+import { PushAlertButton } from "./PushAlertButton";
 
 interface ChatMessageDTO {
   id: string;
   content: string;
   audioUrl: string | null;
   audioDurationSec: number | null;
+  isBroadcast?: boolean;
   createdAt: string;
   author: {
     id: string;
@@ -114,9 +115,6 @@ export function VipChatClient({
   const [replyTo, setReplyTo] = useState<ChatMessageDTO | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Notifications navigateur
-  const [notifPermission, setNotifPermission] = useState<string>("default");
-
   // Enregistrement vocal
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -128,21 +126,6 @@ export function VipChatClient({
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastSeenIdRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setNotifPermission(Notification.permission);
-    }
-  }, []);
-
-  async function enableBrowserNotifications() {
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      setError("Votre navigateur ne prend pas en charge les alertes push.");
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    setNotifPermission(perm);
-  }
 
   const fetchMessages = useCallback(
     async (manual = false) => {
@@ -394,21 +377,7 @@ export function VipChatClient({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {notifPermission !== "granted" ? (
-            <button
-              type="button"
-              onClick={enableBrowserNotifications}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-vip-400/40 bg-vip-400/15 px-3 py-1.5 text-xs font-bold text-vip-300 hover:bg-vip-400/25 transition"
-            >
-              <Bell className="h-3.5 w-3.5" />
-              Activer alertes
-            </button>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
-              <BellRing className="h-3.5 w-3.5" />
-              Alertes actives
-            </span>
-          )}
+          <PushAlertButton variant="compact" />
           <button
             onClick={() => fetchMessages(true)}
             disabled={refreshing}
@@ -467,10 +436,18 @@ export function VipChatClient({
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-1.5">
                       {authorIsAdmin ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-vip-400 px-2 py-0.5 text-[10px] font-extrabold uppercase text-stadium-950">
-                          <ShieldCheck className="h-3 w-3" />
-                          Admin LMG 27
-                        </span>
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-vip-400 px-2 py-0.5 text-[10px] font-extrabold uppercase text-stadium-950">
+                            <ShieldCheck className="h-3 w-3" />
+                            Admin LMG 27
+                          </span>
+                          {m.isBroadcast && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-albiceleste-400/25 border border-albiceleste-300/40 px-2 py-0.5 text-[10px] font-extrabold uppercase text-albiceleste-200">
+                              <Megaphone className="h-2.5 w-2.5" />
+                              Annonce VIP
+                            </span>
+                          )}
+                        </>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-albiceleste-500/20 border border-albiceleste-400/35 px-2 py-0.5 text-[10px] font-extrabold uppercase text-albiceleste-300">
                           <Crown className="h-3 w-3 text-vip-400" />
