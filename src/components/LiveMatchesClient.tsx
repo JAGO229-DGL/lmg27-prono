@@ -41,15 +41,23 @@ export function LiveMatchesClient() {
     if (isManual) setRefreshing(true);
     try {
       const res = await fetch("/api/live", { cache: "no-store" });
+      if (!res.ok) return;
       const json: LivePayload = await res.json();
-      setData(json);
+      if (!json || !Array.isArray(json.matches)) return;
+      const safeCounts = json.counts || {
+        total: json.matches.length,
+        live: 0,
+        upcoming: 0,
+        finished: 0,
+      };
+      setData({ ...json, counts: safeCounts });
       // Si aucun match n'est en cours à cette minute, basculer sur "Tous du jour" au 1er chargement
-      if (!autoSwitched && json.counts.live === 0 && json.counts.total > 0) {
+      if (!autoSwitched && safeCounts.live === 0 && safeCounts.total > 0) {
         setFilter("all");
         setAutoSwitched(true);
       }
     } catch {
-      // ignore
+      // ignore transient network errors
     } finally {
       setLoading(false);
       setRefreshing(false);

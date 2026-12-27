@@ -94,7 +94,7 @@ export function Navbar({
               }`,
               {
                 body: data.latest.preview,
-                icon: "/images/lmg27-jersey.jpg",
+                icon: "/images/lmg27-logo.png",
               }
             );
           }
@@ -146,8 +146,10 @@ export function Navbar({
           <Link href="/" className="flex items-center gap-3 group">
             <div className="relative h-10 w-10 sm:h-11 sm:w-11 overflow-hidden rounded-xl border-2 border-albiceleste-400/60 shadow-glow transition-transform group-hover:scale-105">
               <img
-                src="/images/lmg27-jersey.jpg"
+                src="/images/lmg27-logo.png"
                 alt="LMG 27 Prono"
+                width={44}
+                height={44}
                 className="h-full w-full object-cover object-center"
               />
             </div>

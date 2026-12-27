@@ -36,8 +36,11 @@ export const metadata: Metadata = {
     title: "LMG 27 Prono",
   },
   icons: {
-    icon: "/images/lmg27-jersey.jpg",
-    apple: "/images/lmg27-jersey.jpg",
+    icon: "/images/lmg27-logo.png",
+    apple: "/images/lmg27-logo.png",
+  },
+  other: {
+    google: "notranslate",
   },
   openGraph: {
     type: "website",
@@ -114,9 +117,10 @@ export default async function RootLayout({
   return (
     <html
       lang="fr"
-      className={`${barlowCondensed.variable} ${plusJakarta.variable}`}
+      translate="no"
+      className={`notranslate ${barlowCondensed.variable} ${plusJakarta.variable}`}
     >
-      <body className="font-sans text-slate-100 antialiased selection:bg-albiceleste-400/30 selection:text-white flex flex-col min-h-screen pb-16 md:pb-0">
+      <body className="notranslate font-sans text-slate-100 antialiased selection:bg-albiceleste-400/30 selection:text-white flex flex-col min-h-screen pb-16 md:pb-0">
         {/* Bandeau fin aux couleurs du maillot LMG 27 */}
         <div className="h-1 w-full albiceleste-stripe-bar" />
 

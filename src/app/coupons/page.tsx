@@ -11,28 +11,40 @@ export const dynamic = "force-dynamic";
 
 export default async function CouponsPage() {
   const now = new Date();
-  const [user, rawCoupons, expiredSingleCount, expiredVipCount] =
-    await Promise.all([
-      getCurrentUser(),
-      prisma.coupon.findMany({
-        where: activeCouponWhere(),
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.coupon.count({
-        where: {
-          accessType: "SINGLE",
-          status: "PENDING",
-          kickoffAt: { lte: now },
-        },
-      }),
-      prisma.coupon.count({
-        where: {
-          accessType: "VIP",
-          status: "PENDING",
-          kickoffAt: { lte: now },
-        },
-      }),
-    ]);
+  const [
+    user,
+    rawCoupons,
+    expiredFreeCount,
+    expiredSingleCount,
+    expiredVipCount,
+  ] = await Promise.all([
+    getCurrentUser(),
+    prisma.coupon.findMany({
+      where: activeCouponWhere(),
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.coupon.count({
+      where: {
+        accessType: "FREE",
+        status: "PENDING",
+        kickoffAt: { lte: now },
+      },
+    }),
+    prisma.coupon.count({
+      where: {
+        accessType: "SINGLE",
+        status: "PENDING",
+        kickoffAt: { lte: now },
+      },
+    }),
+    prisma.coupon.count({
+      where: {
+        accessType: "VIP",
+        status: "PENDING",
+        kickoffAt: { lte: now },
+      },
+    }),
+  ]);
 
   const userIsAdmin = user?.role === "ADMIN";
   const userIsVip = isVipActive(user?.vipExpiresAt) || userIsAdmin;
@@ -115,6 +127,7 @@ export default async function CouponsPage() {
         <CouponsFeedClient
           coupons={coupons}
           userIsVip={userIsVip}
+          hasExpiredFree={expiredFreeCount > 0}
           hasExpiredSingle={expiredSingleCount > 0}
           hasExpiredVip={expiredVipCount > 0}
         />

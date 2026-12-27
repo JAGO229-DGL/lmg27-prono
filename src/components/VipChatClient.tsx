@@ -160,7 +160,7 @@ export function VipChatClient({
                   body: newest.audioUrl
                     ? "🎙️ Nouveau message vocal"
                     : newest.content.slice(0, 100),
-                  icon: "/images/lmg27-jersey.jpg",
+                  icon: "/images/lmg27-logo.png",
                 }
               );
             }

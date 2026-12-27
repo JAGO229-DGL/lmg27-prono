@@ -32,8 +32,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/images/lmg27-jersey.jpg",
-      badge: "/images/lmg27-jersey.jpg",
+      icon: "/images/lmg27-logo.png",
+      badge: "/images/lmg27-logo.png",
       tag: payload.tag || "lmg27-vip",
       renotify: true,
       vibrate: [200, 100, 200],

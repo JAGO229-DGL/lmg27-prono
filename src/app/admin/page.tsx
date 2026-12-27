@@ -117,6 +117,9 @@ function presetTomorrowAt(hour: number): string {
 export default function AdminPage() {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("coupons");
+  const [couponFilter, setCouponFilter] = useState<
+    "ALL" | "FREE" | "SINGLE_1000" | "SINGLE_2000" | "VIP"
+  >("ALL");
   const [period, setPeriod] = useState<PeriodKey>("all");
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<OverviewData | null>(null);
@@ -174,33 +177,59 @@ export default function AdminPage() {
 
   const loadAll = useCallback(
     async (selectedPeriod: PeriodKey = period) => {
-      const ovRes = await fetch(`/api/admin/overview?period=${selectedPeriod}`);
-      if (ovRes.status === 401 || ovRes.status === 403) {
-        router.push("/connexion?redirect=/admin");
-        return;
-      }
+      try {
+        const ovRes = await fetch(
+          `/api/admin/overview?period=${selectedPeriod}`,
+          { cache: "no-store" }
+        );
+        if (ovRes.status === 401 || ovRes.status === 403) {
+          router.push("/connexion?redirect=/admin");
+          return;
+        }
+        if (!ovRes.ok) {
+          setLoading(false);
+          return;
+        }
 
-      const [ovData, cRes, pRes, sRes, supRes, presRes] = await Promise.all([
-        ovRes.json(),
-        fetch("/api/coupons?includeExpired=true"),
-        fetch("/api/plans"),
-        fetch("/api/settings"),
-        fetch("/api/support"),
-        fetch("/api/admin/vip-presence"),
-      ]);
+        const [ovData, cRes, pRes, sRes, supRes, presRes] = await Promise.all([
+          ovRes.json(),
+          fetch("/api/coupons?includeExpired=true", { cache: "no-store" }),
+          fetch("/api/plans", { cache: "no-store" }),
+          fetch("/api/settings", { cache: "no-store" }),
+          fetch("/api/support", { cache: "no-store" }),
+          fetch("/api/admin/vip-presence", { cache: "no-store" }),
+        ]);
 
-      setOverview(ovData);
-      setCoupons((await cRes.json()).coupons || []);
-      setPlans((await pRes.json()).plans || []);
-      setSettings((await sRes.json()).settings || null);
-      if (supRes.ok) {
-        setSupportMessages((await supRes.json()).messages || []);
+        if (ovData && ovData.kpis) {
+          setOverview(ovData);
+        }
+        if (cRes.ok) {
+          const cData = await cRes.json();
+          setCoupons(Array.isArray(cData.coupons) ? cData.coupons : []);
+        }
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          setPlans(Array.isArray(pData.plans) ? pData.plans : []);
+        }
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          setSettings(sData.settings || null);
+        }
+        if (supRes.ok) {
+          const supData = await supRes.json();
+          setSupportMessages(
+            Array.isArray(supData.messages) ? supData.messages : []
+          );
+        }
+        if (presRes.ok) {
+          const presData = await presRes.json();
+          setVipOnlineCount(presData.onlineCount || 0);
+        }
+      } catch (err) {
+        console.error("Admin loadAll error:", err);
+      } finally {
+        setLoading(false);
       }
-      if (presRes.ok) {
-        const presData = await presRes.json();
-        setVipOnlineCount(presData.onlineCount || 0);
-      }
-      setLoading(false);
     },
     [router, period]
   );
@@ -492,11 +521,31 @@ export default function AdminPage() {
     }
   }
 
-  if (loading || !overview) {
+  if (loading) {
     return (
       <div className="py-24 flex flex-col items-center gap-3 text-slate-400">
         <Loader2 className="h-7 w-7 animate-spin text-vip-400" />
-        Chargement du Back-office Admin LMG 27...
+        <span>Chargement du Back-office Admin LMG 27...</span>
+      </div>
+    );
+  }
+
+  if (!overview) {
+    return (
+      <div className="py-24 flex flex-col items-center gap-4 text-center px-4">
+        <p className="text-sm text-slate-300">
+          Impossible de charger le Back-office Admin pour le moment.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            loadAll(period);
+          }}
+          className="rounded-xl bg-albiceleste-400 px-5 py-2.5 text-sm font-extrabold text-stadium-950 hover:bg-albiceleste-300 transition"
+        >
+          Réessayer
+        </button>
       </div>
     );
   }
@@ -505,6 +554,23 @@ export default function AdminPage() {
     (m) => m.status === "OPEN"
   ).length;
   const expiredCount = coupons.filter((c) => c.isExpired).length;
+  const freeCouponsCount = coupons.filter((c) => c.accessType === "FREE").length;
+  const single1000CouponsCount = coupons.filter(
+    (c) => c.accessType === "SINGLE" && c.priceFcfa < 2000
+  ).length;
+  const single2000CouponsCount = coupons.filter(
+    (c) => c.accessType === "SINGLE" && c.priceFcfa >= 2000
+  ).length;
+  const vipCouponsCount = coupons.filter((c) => c.accessType === "VIP").length;
+  const filteredAdminCoupons = coupons.filter((c) => {
+    if (couponFilter === "FREE") return c.accessType === "FREE";
+    if (couponFilter === "SINGLE_1000")
+      return c.accessType === "SINGLE" && c.priceFcfa < 2000;
+    if (couponFilter === "SINGLE_2000")
+      return c.accessType === "SINGLE" && c.priceFcfa >= 2000;
+    if (couponFilter === "VIP") return c.accessType === "VIP";
+    return true;
+  });
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-7">
@@ -1033,39 +1099,76 @@ export default function AdminPage() {
 
           {/* COLONNE DROITE : VALIDER LES RÉSULTATS */}
           <div className="lg:col-span-7 stadium-card rounded-3xl overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-              <h2 className="font-display text-2xl font-extrabold uppercase text-white">
-                Valider les résultats ({coupons.length})
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                {expiredCount > 0 && (
+            <div className="space-y-3 border-b border-white/10 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-2xl font-extrabold uppercase text-white">
+                  Valider les résultats ({coupons.length})
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  {expiredCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={deleteExpiredCoupons}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30 transition"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Supprimer les expirés ({expiredCount})
+                    </button>
+                  )}
                   <button
-                    onClick={deleteExpiredCoupons}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 transition"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Supprimer les expirés ({expiredCount})
-                  </button>
-                )}
-                {coupons.length > 0 && (
-                  <button
+                    type="button"
                     onClick={deleteAllCoupons}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/20 border border-rose-400/45 px-3.5 py-1.5 text-xs font-extrabold text-rose-200 hover:bg-rose-500/35 transition"
+                    disabled={coupons.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 border border-rose-400/60 px-4 py-2 text-xs font-extrabold text-white shadow-lg shadow-rose-600/25 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    Supprimer tout
+                    Supprimer tout ({coupons.length})
                   </button>
-                )}
+                </div>
+              </div>
+
+              {/* Filtres rapides par section (Gratuits, 1 000 F, 2 000 F, VIP) */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { key: "ALL", label: `Tous (${coupons.length})` },
+                    { key: "FREE", label: `Gratuits (${freeCouponsCount})` },
+                    {
+                      key: "SINGLE_1000",
+                      label: `1 000 F (${single1000CouponsCount})`,
+                    },
+                    {
+                      key: "SINGLE_2000",
+                      label: `2 000 F (${single2000CouponsCount})`,
+                    },
+                    { key: "VIP", label: `VIP (${vipCouponsCount})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setCouponFilter(f.key)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                      couponFilter === f.key
+                        ? "bg-albiceleste-400 text-stadium-950"
+                        : "border border-white/10 bg-stadium-950/70 text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {coupons.length === 0 ? (
+            {filteredAdminCoupons.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-400">
-                Aucun coupon publié pour le moment. Utilisez le formulaire à gauche pour publier votre premier ticket.
+                {coupons.length === 0
+                  ? "Aucun coupon publié pour le moment. Utilisez le formulaire à gauche pour publier votre premier ticket."
+                  : "Aucun coupon dans cette catégorie."}
               </p>
             ) : (
               <div className="divide-y divide-white/5 max-h-[820px] overflow-y-auto">
-                {coupons.map((c) => (
+                {filteredAdminCoupons.map((c) => (
                   <div
                     key={c.id}
                     className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"

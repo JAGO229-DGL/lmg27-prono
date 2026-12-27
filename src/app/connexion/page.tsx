@@ -60,8 +60,10 @@ function ConnexionForm() {
       <div className="stadium-card rounded-3xl p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-2">
           <img
-            src="/images/lmg27-jersey.jpg"
+            src="/images/lmg27-logo.png"
             alt="LMG 27"
+            width={64}
+            height={64}
             className="mx-auto h-16 w-16 rounded-2xl border-2 border-albiceleste-400/50 object-cover shadow-glow"
           />
           <h1 className="font-display text-4xl font-extrabold uppercase text-white">

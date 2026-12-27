@@ -20,11 +20,13 @@ type CategoryTab = "free" | "single1000" | "single2000" | "vip";
 export function CouponsFeedClient({
   coupons,
   userIsVip,
+  hasExpiredFree = false,
   hasExpiredSingle = false,
   hasExpiredVip = false,
 }: {
   coupons: CouponDTO[];
   userIsVip: boolean;
+  hasExpiredFree?: boolean;
   hasExpiredSingle?: boolean;
   hasExpiredVip?: boolean;
 }) {
@@ -88,6 +90,19 @@ export function CouponsFeedClient({
   const vipList = useMemo(
     () => activeCoupons.filter((c) => c.accessType === "VIP"),
     [activeCoupons]
+  );
+
+  const liveExpiredFree = useMemo(
+    () =>
+      hasExpiredFree ||
+      coupons.some(
+        (c) =>
+          c.accessType === "FREE" &&
+          c.status === "PENDING" &&
+          c.kickoffAt &&
+          new Date(c.kickoffAt).getTime() <= nowTs
+      ),
+    [coupons, nowTs, hasExpiredFree]
   );
 
   const liveExpiredSingle = useMemo(
@@ -215,6 +230,20 @@ export function CouponsFeedClient({
                 {freeList.map((c) => (
                   <CouponCard key={c.id} coupon={c} />
                 ))}
+              </div>
+            ) : liveExpiredFree ? (
+              <div className="stadium-card rounded-3xl p-8 sm:p-10 text-center space-y-3 border-emerald-400/30">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
+                  <Clock className="h-6 w-6" />
+                </div>
+                <p className="font-display text-2xl sm:text-3xl font-extrabold uppercase text-white">
+                  Les événements des coupons gratuits ont déjà débuté
+                </p>
+                <p className="text-sm text-slate-300 max-w-xl mx-auto">
+                  Les événements des coupons gratuits qui étaient disponibles ont
+                  déjà débuté. Patientez un peu, d&apos;autres coupons seront
+                  bientôt disponibles sur la plateforme.
+                </p>
               </div>
             ) : (
               <div className="stadium-card rounded-3xl p-8 text-center text-sm text-slate-400">

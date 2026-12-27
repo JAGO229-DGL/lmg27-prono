@@ -19,8 +19,10 @@ export function Footer() {
             <div className="lg:col-span-6 space-y-4">
               <div className="flex items-center gap-3">
                 <img
-                  src="/images/lmg27-jersey.jpg"
+                  src="/images/lmg27-logo.png"
                   alt="LMG 27 Prono"
+                  width={48}
+                  height={48}
                   className="h-12 w-12 rounded-xl border border-albiceleste-400/50 object-cover"
                 />
                 <div>
