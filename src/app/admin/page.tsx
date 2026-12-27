@@ -713,7 +713,7 @@ export default function AdminPage() {
             </label>
 
             {/* Accès rapide */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -735,12 +735,26 @@ export default function AdminPage() {
                   setPriceFcfa("1000");
                 }}
                 className={`rounded-xl py-2 text-xs font-extrabold border transition ${
-                  accessType === "SINGLE"
+                  accessType === "SINGLE" && priceFcfa === "1000"
                     ? "bg-albiceleste-400 text-stadium-950 border-albiceleste-300"
                     : "bg-stadium-950 text-slate-300 border-white/10"
                 }`}
               >
-                Match · 1 000 F
+                1 000 F
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccessType("SINGLE");
+                  setPriceFcfa("2000");
+                }}
+                className={`rounded-xl py-2 text-xs font-extrabold border transition ${
+                  accessType === "SINGLE" && priceFcfa === "2000"
+                    ? "bg-orange-400 text-stadium-950 border-orange-300"
+                    : "bg-stadium-950 text-slate-300 border-white/10"
+                }`}
+              >
+                2 000 F
               </button>
               <button
                 type="button"

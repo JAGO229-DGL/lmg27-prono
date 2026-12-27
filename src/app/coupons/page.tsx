@@ -88,9 +88,9 @@ export default async function CouponsPage() {
             Matchs du Jour
           </h1>
           <p className="text-sm text-slate-300 max-w-2xl">
-            Pronostics gratuits en accès libre, matchs uniques à{" "}
-            <strong className="text-white">1 000 FCFA</strong> et espace VIP
-            tout inclus avec paiement instantané{" "}
+            Pronostics gratuits en accès libre, matchs uniques{" "}
+            <strong className="text-white">1 000 FCFA &amp; 2 000 FCFA</strong>{" "}
+            et espace VIP tout inclus avec paiement instantané{" "}
             <strong className="text-albiceleste-300">SasPay</strong>.
           </p>
         </div>

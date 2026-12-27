@@ -8,6 +8,7 @@ import {
   Flame,
   BarChart3,
   Radio,
+  Gem,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
@@ -28,14 +29,23 @@ export default async function HomePage() {
     Promise.all([
       prisma.coupon.count({ where: activeCouponWhere({ accessType: "FREE" }) }),
       prisma.coupon.count({
-        where: activeCouponWhere({ accessType: "SINGLE" }),
+        where: activeCouponWhere({
+          accessType: "SINGLE",
+          priceFcfa: { lt: 2000 },
+        }),
+      }),
+      prisma.coupon.count({
+        where: activeCouponWhere({
+          accessType: "SINGLE",
+          priceFcfa: { gte: 2000 },
+        }),
       }),
       prisma.coupon.count({ where: activeCouponWhere({ accessType: "VIP" }) }),
     ]),
   ]);
 
   const userIsVip = isVipActive(user?.vipExpiresAt) || user?.role === "ADMIN";
-  const [freeCount, singleCount, vipCount] = counts;
+  const [freeCount, single1000Count, single2000Count, vipCount] = counts;
 
   return (
     <div className="space-y-16 pb-12">
@@ -61,7 +71,7 @@ export default async function HomePage() {
                 <strong className="text-white">pronostics gratuits</strong>,
                 débloquez un{" "}
                 <strong className="text-albiceleste-300">
-                  match unique à 1 000 FCFA
+                  match unique (1 000 ou 2 000 FCFA)
                 </strong>
                 , ou accédez à tout en illimité avec un{" "}
                 <strong className="text-vip-300">abonnement VIP</strong>.
@@ -164,7 +174,7 @@ export default async function HomePage() {
           </Link>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {/* Pilier 1 : Gratuits */}
           <Link
             href="/coupons?tab=free"
@@ -180,10 +190,10 @@ export default async function HomePage() {
                 </span>
               </div>
               <h3 className="font-display text-3xl font-extrabold uppercase text-white">
-                Pronostics Gratuits
+                Gratuits
               </h3>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Accès libre chaque jour pour découvrir la qualité de nos analyses et tickets.
+                Accès libre chaque jour pour découvrir nos tickets.
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-300 group-hover:translate-x-1 transition-transform">
@@ -193,7 +203,7 @@ export default async function HomePage() {
 
           {/* Pilier 2 : Matchs Uniques 1 000 FCFA */}
           <Link
-            href="/coupons?tab=single"
+            href="/coupons?tab=single1000"
             className="stadium-card group rounded-3xl p-6 flex flex-col justify-between gap-5 hover:-translate-y-1 hover:border-albiceleste-400/55 hover:shadow-glow transition-all"
           >
             <div className="space-y-3">
@@ -202,22 +212,48 @@ export default async function HomePage() {
                   <Flame className="h-6 w-6" />
                 </div>
                 <span className="rounded-full bg-albiceleste-500/15 border border-albiceleste-400/35 px-3 py-1 text-xs font-bold text-albiceleste-300">
-                  {singleCount} dispo{singleCount > 1 ? "s" : ""}
+                  {single1000Count} dispo{single1000Count > 1 ? "s" : ""}
                 </span>
               </div>
               <h3 className="font-display text-3xl font-extrabold uppercase text-white">
-                Matchs Uniques (1 000 F)
+                Matchs · 1 000 F
               </h3>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Grosses cotes à l&apos;unité, sans abonnement. Déblocage immédiat via SasPay.
+                Tickets ciblés à l&apos;unité à 1 000 FCFA, sans abonnement.
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-albiceleste-300 group-hover:translate-x-1 transition-transform">
-              Choisir un match <ArrowRight className="h-4 w-4" />
+              Voir les 1 000 F <ArrowRight className="h-4 w-4" />
             </div>
           </Link>
 
-          {/* Pilier 3 : VIP Tout Inclus */}
+          {/* Pilier 3 : Grosses Cotes 2 000 FCFA */}
+          <Link
+            href="/coupons?tab=single2000"
+            className="stadium-card group rounded-3xl p-6 flex flex-col justify-between gap-5 hover:-translate-y-1 hover:border-orange-400/55 transition-all"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/15 border border-orange-400/35 text-orange-300">
+                  <Gem className="h-6 w-6" />
+                </div>
+                <span className="rounded-full bg-orange-500/15 border border-orange-400/35 px-3 py-1 text-xs font-bold text-orange-300">
+                  {single2000Count} dispo{single2000Count > 1 ? "s" : ""}
+                </span>
+              </div>
+              <h3 className="font-display text-3xl font-extrabold uppercase text-white">
+                Grosses Cotes · 2 000 F
+              </h3>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Sélections grosses cotes (3.00+) débloquées à l&apos;unité.
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-orange-300 group-hover:translate-x-1 transition-transform">
+              Voir les 2 000 F <ArrowRight className="h-4 w-4" />
+            </div>
+          </Link>
+
+          {/* Pilier 4 : VIP Tout Inclus */}
           <Link
             href="/coupons?tab=vip"
             className="stadium-card-vip group rounded-3xl p-6 flex flex-col justify-between gap-5 hover:-translate-y-1 hover:shadow-glow-vip transition-all"
@@ -232,10 +268,10 @@ export default async function HomePage() {
                 </span>
               </div>
               <h3 className="font-display text-3xl font-extrabold uppercase text-white">
-                Coupons VIP Tout Inclus
+                VIP Tout Inclus
               </h3>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Tous nos tickets VIP + l&apos;ensemble des matchs uniques débloqués en 1 seul abonnement.
+                Tous nos tickets VIP + tous les matchs 1 000 F et 2 000 F inclus.
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-vip-300 group-hover:translate-x-1 transition-transform">
