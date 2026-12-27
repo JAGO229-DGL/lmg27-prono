@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
-import { CouponCard, type CouponDTO } from "@/components/CouponCard";
+import { type CouponDTO } from "@/components/CouponCard";
+import { WonCouponsMarquee } from "@/components/WonCouponsMarquee";
 import {
   ResultProofsClient,
   type ResultProofDTO,
@@ -167,22 +168,8 @@ export default async function ResultatsPage() {
       {/* Preuves & Captures des Résultats (upload direct Admin + galerie publique) */}
       <ResultProofsClient initialProofs={proofs} isAdmin={isAdmin} />
 
-      {/* Coupons marqués Validés */}
-      {wonCards.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-albiceleste-400" />
-            <h2 className="font-display text-3xl font-extrabold uppercase text-white">
-              Coupons Clôturés Gagnés ({wonCards.length})
-            </h2>
-          </div>
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {wonCards.map((c) => (
-              <CouponCard key={c.id} coupon={c} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Coupons marqués Validés (défilement horizontal automatique) */}
+      <WonCouponsMarquee coupons={wonCards} />
 
       {/* Historique tableau */}
       <section className="stadium-card rounded-3xl overflow-hidden">

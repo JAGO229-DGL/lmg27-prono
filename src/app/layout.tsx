@@ -4,6 +4,7 @@ import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { SupportWidget } from "@/components/SupportWidget";
+import { PresenceTracker } from "@/components/PresenceTracker";
 import { LiveTicker, type TickerItem } from "@/components/LiveTicker";
 import { getCurrentUser, isVipActive } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -122,6 +123,8 @@ export default async function RootLayout({
         <Footer />
 
         <SupportWidget />
+
+        <PresenceTracker enabled={Boolean(navUser && navUser.role !== "ADMIN")} />
       </body>
     </html>
   );

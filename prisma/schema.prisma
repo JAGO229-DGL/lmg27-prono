@@ -16,13 +16,20 @@ model User {
   role              String           @default("USER") // "USER" | "ADMIN"
   vipExpiresAt      DateTime?
   lastVipChatReadAt DateTime?
+  isOnline          Boolean          @default(false)
+  lastLoginAt       DateTime?
+  lastSeenAt        DateTime?
+  lastLogoutAt      DateTime?
+  currentPath       String?
+  currentAction     String?
   createdAt         DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  updatedAt         DateTime         @updatedAt
 
   purchases    CouponPurchase[]
   transactions Transaction[]
-  coupons      Coupon[]         @relation("AdminCoupons")
+  coupons      Coupon[]          @relation("AdminCoupons")
   vipMessages  VipChatMessage[]
+  activityLogs UserActivityLog[]
 }
 
 model VipPlan {
@@ -151,4 +158,18 @@ model VipChatMessage {
   user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   replyTo          VipChatMessage?  @relation("ChatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies          VipChatMessage[] @relation("ChatReplies")
+}
+
+model UserActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  eventType String   // "LOGIN" | "RECONNECT" | "LOGOUT" | "COUPON_VIEW" | "COUPON_COPY"
+  detail    String?
+  path      String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }

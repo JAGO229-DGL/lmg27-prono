@@ -37,6 +37,34 @@ export async function POST(request: Request) {
       role: user.role,
     });
 
+    const now = new Date();
+    const isReturning = Boolean(user.lastLoginAt);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        isOnline: true,
+        lastLoginAt: now,
+        lastSeenAt: now,
+        currentPath: "/",
+        currentAction: isReturning
+          ? "Vient de se reconnecter sur le site"
+          : "Vient de se connecter sur le site",
+      },
+    });
+
+    if (user.role !== "ADMIN") {
+      await prisma.userActivityLog.create({
+        data: {
+          userId: user.id,
+          eventType: isReturning ? "RECONNECT" : "LOGIN",
+          detail: isReturning
+            ? "S'est reconnecté à son compte"
+            : "Connexion au compte",
+          path: "/connexion",
+        },
+      });
+    }
+
     return NextResponse.json({
       user: {
         id: user.id,

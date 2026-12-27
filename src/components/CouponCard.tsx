@@ -84,11 +84,31 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
     .map((m) => m.trim())
     .filter(Boolean);
 
+  function trackCouponActivity(eventType: "COUPON_VIEW" | "COUPON_COPY") {
+    fetch("/api/presence/activity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eventType,
+        couponTitle: coupon.title,
+        couponCode: coupon.bookmakerCode || "",
+        odds: coupon.odds,
+        path: typeof window !== "undefined" ? window.location.pathname : "/coupons",
+      }),
+    }).catch(() => {});
+  }
+
+  function handleOpenModal() {
+    setModalOpen(true);
+    trackCouponActivity("COUPON_VIEW");
+  }
+
   async function handleCopyCode() {
     if (!coupon.bookmakerCode) return;
     try {
       await navigator.clipboard.writeText(coupon.bookmakerCode);
       setCopied(true);
+      trackCouponActivity("COUPON_COPY");
       setTimeout(() => setCopied(false), 1800);
     } catch {
       // ignore
@@ -171,7 +191,7 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
         {coupon.isUnlocked && coupon.hdImageUrl ? (
           <div className="px-5 pb-5 mt-auto space-y-3">
             <div
-              onClick={() => setModalOpen(true)}
+              onClick={handleOpenModal}
               className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-stadium-950 cursor-pointer"
             >
               <img

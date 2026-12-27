@@ -18,6 +18,17 @@ export function CouponModal({
     try {
       await navigator.clipboard.writeText(coupon.bookmakerCode);
       setCopied(true);
+      fetch("/api/presence/activity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventType: "COUPON_COPY",
+          couponTitle: coupon.title,
+          couponCode: coupon.bookmakerCode,
+          odds: coupon.odds,
+          path: typeof window !== "undefined" ? window.location.pathname : "/coupons",
+        }),
+      }).catch(() => {});
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // ignore

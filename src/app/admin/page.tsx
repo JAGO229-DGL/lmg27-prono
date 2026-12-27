@@ -23,12 +23,14 @@ import {
   Trophy,
   Clock,
   MessageSquare,
+  Activity,
 } from "lucide-react";
 import { formatDateFr, formatFcfa, formatShortDateFr } from "@/lib/plans";
 import type { CouponDTO } from "@/components/CouponCard";
 import type { PublicSiteSettings } from "@/lib/settings";
+import { AdminVipPresencePanel } from "@/components/AdminVipPresencePanel";
 
-type TabKey = "coupons" | "payments" | "support" | "settings";
+type TabKey = "coupons" | "presence" | "payments" | "support" | "settings";
 type PeriodKey = "yesterday" | "today" | "week" | "month" | "all";
 
 interface AdminCouponRow extends CouponDTO {
@@ -120,6 +122,7 @@ export default function AdminPage() {
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
   const [supportMessages, setSupportMessages] = useState<SupportRow[]>([]);
+  const [vipOnlineCount, setVipOnlineCount] = useState<number>(0);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     msg: string;
@@ -174,12 +177,13 @@ export default function AdminPage() {
         return;
       }
 
-      const [ovData, cRes, pRes, sRes, supRes] = await Promise.all([
+      const [ovData, cRes, pRes, sRes, supRes, presRes] = await Promise.all([
         ovRes.json(),
         fetch("/api/coupons?includeExpired=true"),
         fetch("/api/plans"),
         fetch("/api/settings"),
         fetch("/api/support"),
+        fetch("/api/admin/vip-presence"),
       ]);
 
       setOverview(ovData);
@@ -188,6 +192,10 @@ export default function AdminPage() {
       setSettings((await sRes.json()).settings || null);
       if (supRes.ok) {
         setSupportMessages((await supRes.json()).messages || []);
+      }
+      if (presRes.ok) {
+        const presData = await presRes.json();
+        setVipOnlineCount(presData.onlineCount || 0);
       }
       setLoading(false);
     },
@@ -641,18 +649,32 @@ export default function AdminPage() {
             key: "coupons",
             label: `Publier & Valider (${coupons.length})`,
             icon: Ticket,
+            liveDot: false,
+          },
+          {
+            key: "presence",
+            label: `Présence VIP (${vipOnlineCount} en ligne)`,
+            icon: Activity,
+            liveDot: vipOnlineCount > 0,
           },
           {
             key: "payments",
             label: `Paiements & Membres (${overview.transactions.length})`,
             icon: Users,
+            liveDot: false,
           },
           {
             key: "support",
             label: `Support (${openSupportCount})`,
             icon: Mail,
+            liveDot: false,
           },
-          { key: "settings", label: "Tarifs VIP & Paramètres", icon: Settings },
+          {
+            key: "settings",
+            label: "Tarifs VIP & Paramètres",
+            icon: Settings,
+            liveDot: false,
+          },
         ].map((t) => (
           <button
             key={t.key}
@@ -665,9 +687,17 @@ export default function AdminPage() {
           >
             <t.icon className="h-4 w-4" />
             {t.label}
+            {t.liveDot && (
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            )}
           </button>
         ))}
       </div>
+
+      {/* ONGLET PRÉSENCE VIP EN DIRECT */}
+      {tab === "presence" && (
+        <AdminVipPresencePanel onOnlineCountChange={setVipOnlineCount} />
+      )}
 
       {/* ONGLET PRINCIPAL : VUE 2 COLONNES (PUBLIER À GAUCHE + VALIDER À DROITE) */}
       {tab === "coupons" && (

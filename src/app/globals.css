@@ -85,3 +85,14 @@
 .ticker-track:hover {
   animation-play-state: paused;
 }
+
+.results-marquee-track {
+  width: max-content;
+  animation: lmgTickerScroll var(--marquee-duration, 34s) linear infinite;
+  will-change: transform;
+}
+
+.results-marquee-track:hover,
+.results-marquee-track.is-paused {
+  animation-play-state: paused;
+}

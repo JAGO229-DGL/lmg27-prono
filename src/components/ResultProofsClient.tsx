@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import {
   Trophy,
@@ -11,6 +11,8 @@ import {
   Loader2,
   Calendar,
   Image as ImageIcon,
+  Pause,
+  Play,
 } from "lucide-react";
 
 export interface ResultProofDTO {
@@ -32,6 +34,7 @@ export function ResultProofsClient({
   const router = useRouter();
   const [proofs, setProofs] = useState<ResultProofDTO[]>(initialProofs);
   const [zoomed, setZoomed] = useState<ResultProofDTO | null>(null);
+  const [paused, setPaused] = useState(false);
 
   // Formulaire Admin
   const [title, setTitle] = useState("");
@@ -105,9 +108,29 @@ export function ResultProofsClient({
             Preuves &amp; Captures des Résultats ({proofs.length})
           </h2>
           <p className="text-sm text-slate-400 mt-0.5">
-            Captures officielles des tickets validés. Cliquez sur une image pour l&apos;agrandir.
+            Défilement automatique en continu · Survolez pour mettre en pause ou cliquez pour agrandir.
           </p>
         </div>
+
+        {proofs.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-albiceleste-400/30 bg-albiceleste-500/10 px-3.5 py-1.5 text-xs font-bold text-albiceleste-200 hover:bg-albiceleste-500/20 transition"
+          >
+            {paused ? (
+              <>
+                <Play className="h-3.5 w-3.5" />
+                Reprendre le défilement
+              </>
+            ) : (
+              <>
+                <Pause className="h-3.5 w-3.5" />
+                Pause
+              </>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Formulaire direct réservé à l'Admin */}
@@ -243,84 +266,105 @@ export function ResultProofsClient({
         </form>
       )}
 
-      {/* Galerie publique des captures de résultats */}
+      {/* Galerie publique en défilement horizontal automatique */}
       {proofs.length === 0 ? (
         <div className="stadium-card rounded-3xl p-8 text-center text-sm text-slate-400">
           Aucune capture de résultat publiée pour le moment.
         </div>
-      ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {proofs.map((pr) => (
-            <article
-              key={pr.id}
-              className="stadium-card rounded-3xl overflow-hidden flex flex-col"
+      ) : (() => {
+        const repeatCount = Math.max(1, Math.ceil(4 / proofs.length));
+        const baseStrip: ResultProofDTO[] = [];
+        for (let r = 0; r < repeatCount; r++) {
+          baseStrip.push(...proofs);
+        }
+        const marqueeItems = [...baseStrip, ...baseStrip];
+        const durationSec = Math.max(24, baseStrip.length * 8);
+
+        return (
+          <div className="relative overflow-hidden rounded-3xl py-2">
+            {/* Fondus latéraux subtils */}
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 sm:w-14 bg-gradient-to-r from-[#08101d] to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 sm:w-14 bg-gradient-to-l from-[#08101d] to-transparent" />
+
+            <div
+              className={`results-marquee-track flex items-stretch gap-5 px-2 ${
+                paused || zoomed ? "is-paused" : ""
+              }`}
+              style={{ "--marquee-duration": `${durationSec}s` } as CSSProperties}
             >
-              <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 border-b border-white/5">
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
-                      pr.category === "VIP"
-                        ? "bg-vip-400/20 text-vip-300"
-                        : pr.category === "SINGLE"
-                          ? "bg-albiceleste-500/20 text-albiceleste-300"
-                          : "bg-emerald-500/20 text-emerald-300"
-                    }`}
-                  >
-                    {pr.category === "VIP"
-                      ? "VIP"
-                      : pr.category === "SINGLE"
-                        ? "Unique"
-                        : "Gratuit"}
-                  </span>
-                  <span className="rounded-full bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                    Validé ✓
-                  </span>
-                </div>
-                <span className="font-display text-xl font-extrabold text-vip-300">
-                  Cote {pr.odds}
-                </span>
-              </div>
-
-              <div className="px-5 pt-3 pb-3">
-                <h3 className="font-display text-2xl font-extrabold text-white leading-tight">
-                  {pr.title}
-                </h3>
-                <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-400">
-                  <Calendar className="h-3.5 w-3.5 text-albiceleste-400" />
-                  {pr.dateLabel}
-                </p>
-              </div>
-
-              <div className="px-5 pb-5 mt-auto space-y-3">
-                <div
-                  onClick={() => setZoomed(pr)}
-                  className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-stadium-950 cursor-pointer group"
+              {marqueeItems.map((pr, idx) => (
+                <article
+                  key={`${pr.id}-${idx}`}
+                  className="stadium-card rounded-3xl overflow-hidden flex flex-col w-[300px] sm:w-[345px] shrink-0"
                 >
-                  <img
-                    src={pr.imageUrl}
-                    alt={pr.title}
-                    className="h-full w-full object-cover object-top group-hover:scale-[1.02] transition-transform"
-                  />
-                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-xl bg-stadium-950/90 border border-albiceleste-400/40 px-3 py-1.5 text-xs font-bold text-white">
-                    <Maximize2 className="h-3.5 w-3.5" />
-                    Agrandir
-                  </span>
-                </div>
+                  <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 border-b border-white/5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${
+                          pr.category === "VIP"
+                            ? "bg-vip-400/20 text-vip-300"
+                            : pr.category === "SINGLE"
+                              ? "bg-albiceleste-500/20 text-albiceleste-300"
+                              : "bg-emerald-500/20 text-emerald-300"
+                        }`}
+                      >
+                        {pr.category === "VIP"
+                          ? "VIP"
+                          : pr.category === "SINGLE"
+                            ? "Unique"
+                            : "Gratuit"}
+                      </span>
+                      <span className="rounded-full bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                        Validé ✓
+                      </span>
+                    </div>
+                    <span className="font-display text-xl font-extrabold text-vip-300">
+                      Cote {pr.odds}
+                    </span>
+                  </div>
 
-                {isAdmin && (
-                  <button
-                    onClick={() => handleDelete(pr.id)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Supprimer cette capture
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+                  <div className="px-5 pt-3 pb-3">
+                    <h3 className="font-display text-2xl font-extrabold text-white leading-tight line-clamp-2">
+                      {pr.title}
+                    </h3>
+                    <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-400">
+                      <Calendar className="h-3.5 w-3.5 text-albiceleste-400" />
+                      {pr.dateLabel}
+                    </p>
+                  </div>
+
+                  <div className="px-5 pb-5 mt-auto space-y-3">
+                    <div
+                      onClick={() => setZoomed(pr)}
+                      className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-stadium-950 cursor-pointer group"
+                    >
+                      <img
+                        src={pr.imageUrl}
+                        alt={pr.title}
+                        className="h-full w-full object-cover object-top group-hover:scale-[1.02] transition-transform"
+                      />
+                      <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-xl bg-stadium-950/90 border border-albiceleste-400/40 px-3 py-1.5 text-xs font-bold text-white">
+                        <Maximize2 className="h-3.5 w-3.5" />
+                        Agrandir
+                      </span>
+                    </div>
+
+                    {isAdmin && (
+                      <button
+                        onClick={() => handleDelete(pr.id)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Supprimer cette capture
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Lightbox plein écran */}
       {zoomed && (
