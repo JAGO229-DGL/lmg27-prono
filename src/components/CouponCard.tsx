@@ -192,12 +192,12 @@ export function CouponCard({ coupon }: { coupon: CouponDTO }) {
           <div className="px-5 pb-5 mt-auto space-y-3">
             <div
               onClick={handleOpenModal}
-              className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-stadium-950 cursor-pointer"
+              className="relative overflow-hidden rounded-2xl border border-white/10 bg-stadium-950/95 p-2 flex items-center justify-center cursor-pointer"
             >
               <img
                 src={coupon.hdImageUrl}
                 alt={coupon.title}
-                className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                className="w-full max-h-[480px] object-contain rounded-xl transition-transform duration-300 group-hover:scale-[1.01]"
               />
               <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-stadium-950/90 border border-albiceleste-400/40 px-3 py-1.5 text-xs font-bold text-white shadow-lg">
                 <Maximize2 className="h-3.5 w-3.5" />

@@ -16,12 +16,23 @@ export async function DELETE() {
     );
   }
 
-  const all = await prisma.coupon.findMany();
+  try {
+    const all = await prisma.coupon.findMany({
+      select: { id: true, privateImageFile: true, previewImagePath: true },
+    });
 
-  for (const c of all) {
-    await prisma.coupon.delete({ where: { id: c.id } });
-    await deleteCouponImages(c.privateImageFile, c.previewImagePath);
+    const result = await prisma.coupon.deleteMany({});
+
+    await Promise.all(
+      all.map((c) => deleteCouponImages(c.privateImageFile, c.previewImagePath))
+    );
+
+    return NextResponse.json({ deletedCount: result.count });
+  } catch (err) {
+    console.error("DELETE /api/coupons/all error:", err);
+    return NextResponse.json(
+      { error: "Erreur lors de la suppression globale des coupons." },
+      { status: 500 }
+    );
   }
-
-  return NextResponse.json({ deletedCount: all.length });
 }

@@ -12,17 +12,34 @@ export async function DELETE() {
     return NextResponse.json({ error: "Accès réservé à l'admin." }, { status: 403 });
   }
 
-  const expired = await prisma.coupon.findMany({
-    where: {
-      status: "PENDING",
-      kickoffAt: { lte: new Date() },
-    },
-  });
+  try {
+    const now = new Date();
+    const expired = await prisma.coupon.findMany({
+      where: {
+        status: "PENDING",
+        kickoffAt: { lte: now },
+      },
+      select: { id: true, privateImageFile: true, previewImagePath: true },
+    });
 
-  for (const c of expired) {
-    await prisma.coupon.delete({ where: { id: c.id } });
-    await deleteCouponImages(c.privateImageFile, c.previewImagePath);
+    const ids = expired.map((c) => c.id);
+    if (ids.length > 0) {
+      await prisma.coupon.deleteMany({
+        where: { id: { in: ids } },
+      });
+      await Promise.all(
+        expired.map((c) =>
+          deleteCouponImages(c.privateImageFile, c.previewImagePath)
+        )
+      );
+    }
+
+    return NextResponse.json({ deletedCount: ids.length });
+  } catch (err) {
+    console.error("DELETE /api/coupons/expired error:", err);
+    return NextResponse.json(
+      { error: "Erreur lors de la suppression des coupons expirés." },
+      { status: 500 }
+    );
   }
-
-  return NextResponse.json({ deletedCount: expired.length });
 }

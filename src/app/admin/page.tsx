@@ -169,6 +169,15 @@ export default function AdminPage() {
   const [editNote, setEditNote] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Modale de confirmation de suppression (remplace window.confirm bloqué sur certains navigateurs)
+  const [confirmAction, setConfirmAction] = useState<
+    | null
+    | { kind: "single"; id: string; title: string }
+    | { kind: "expired"; count: number }
+    | { kind: "all"; count: number }
+  >(null);
+  const [deleting, setDeleting] = useState(false);
+
   // Sécurité Admin
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -374,47 +383,66 @@ export default function AdminPage() {
     }
   }
 
-  async function deleteCoupon(id: string) {
-    if (!confirm("Supprimer définitivement ce coupon et sa capture ?")) return;
-    const res = await fetch(`/api/coupons/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      notify("ok", "Coupon supprimé.");
-      await loadAll();
-    }
+  function requestDeleteCoupon(c: AdminCouponRow) {
+    setConfirmAction({ kind: "single", id: c.id, title: c.title });
   }
 
-  async function deleteExpiredCoupons() {
-    if (
-      !confirm(
-        "Supprimer définitivement tous les coupons en cours dont le match a déjà commencé ?"
-      )
-    ) {
-      return;
-    }
-    const res = await fetch("/api/coupons/expired", { method: "DELETE" });
-    if (res.ok) {
-      const d = await res.json();
-      notify("ok", `${d.deletedCount || 0} coupon(s) expiré(s) supprimé(s).`);
-      await loadAll();
-    }
+  function requestDeleteExpired() {
+    setConfirmAction({ kind: "expired", count: expiredCount });
   }
 
-  async function deleteAllCoupons() {
-    if (
-      !confirm(
-        `Supprimer définitivement TOUS les ${coupons.length} coupon(s) présents sur la plateforme ? Cette action est irréversible.`
-      )
-    ) {
-      return;
-    }
-    const res = await fetch("/api/coupons/all", { method: "DELETE" });
-    if (res.ok) {
-      const d = await res.json();
-      notify(
-        "ok",
-        `Tous les coupons (${d.deletedCount || 0}) ont été supprimés.`
-      );
-      await loadAll();
+  function requestDeleteAll() {
+    setConfirmAction({ kind: "all", count: coupons.length });
+  }
+
+  async function executeConfirmedDelete() {
+    if (!confirmAction) return;
+    setDeleting(true);
+    try {
+      let url = "";
+      if (confirmAction.kind === "single") {
+        url = `/api/coupons/${confirmAction.id}`;
+      } else if (confirmAction.kind === "expired") {
+        url = "/api/coupons/expired";
+      } else {
+        url = "/api/coupons/all";
+      }
+
+      const res = await fetch(url, { method: "DELETE" });
+      let data: { deletedCount?: number; error?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        // ignore non-json
+      }
+
+      if (!res.ok) {
+        notify(
+          "err",
+          data.error || `Erreur lors de la suppression (HTTP ${res.status}).`
+        );
+      } else if (confirmAction.kind === "single") {
+        setCoupons((prev) => prev.filter((item) => item.id !== confirmAction.id));
+        notify("ok", "Coupon supprimé définitivement.");
+        setConfirmAction(null);
+        await loadAll();
+      } else if (confirmAction.kind === "expired") {
+        notify("ok", `${data.deletedCount ?? 0} coupon(s) expiré(s) supprimé(s).`);
+        setConfirmAction(null);
+        await loadAll();
+      } else {
+        setCoupons([]);
+        notify(
+          "ok",
+          `Tous les coupons (${data.deletedCount ?? confirmAction.count}) ont été supprimés.`
+        );
+        setConfirmAction(null);
+        await loadAll();
+      }
+    } catch {
+      notify("err", "Erreur réseau lors de la suppression. Réessayez.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -1108,8 +1136,9 @@ export default function AdminPage() {
                   {expiredCount > 0 && (
                     <button
                       type="button"
-                      onClick={deleteExpiredCoupons}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30 transition"
+                      onClick={requestDeleteExpired}
+                      disabled={deleting}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50 transition"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Supprimer les expirés ({expiredCount})
@@ -1117,8 +1146,8 @@ export default function AdminPage() {
                   )}
                   <button
                     type="button"
-                    onClick={deleteAllCoupons}
-                    disabled={coupons.length === 0}
+                    onClick={requestDeleteAll}
+                    disabled={coupons.length === 0 || deleting}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 border border-rose-400/60 px-4 py-2 text-xs font-extrabold text-white shadow-lg shadow-rose-600/25 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -1263,8 +1292,9 @@ export default function AdminPage() {
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button
+                          type="button"
                           title="Supprimer"
-                          onClick={() => deleteCoupon(c.id)}
+                          onClick={() => requestDeleteCoupon(c)}
                           className="rounded-lg border border-white/15 bg-white/5 p-2 text-slate-300 hover:bg-rose-500/20 hover:text-rose-300"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -1925,6 +1955,101 @@ export default function AdminPage() {
               Enregistrer les modifications
             </button>
           </form>
+        </div>
+      )}
+      {/* MODALE DE CONFIRMATION DE SUPPRESSION (sans window.confirm) */}
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stadium-950/90 backdrop-blur-md p-4"
+          onClick={() => !deleting && setConfirmAction(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-rose-400/40 bg-stadium-900 p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-300">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-2xl font-extrabold uppercase text-white leading-tight">
+                    {confirmAction.kind === "all"
+                      ? "Supprimer tous les coupons ?"
+                      : confirmAction.kind === "expired"
+                        ? "Supprimer les coupons expirés ?"
+                        : "Supprimer ce coupon ?"}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Action définitive et immédiate
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmAction(null)}
+                className="rounded-xl border border-white/15 bg-white/5 p-2 text-slate-300 hover:bg-white/10 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-200 leading-relaxed">
+              {confirmAction.kind === "all" ? (
+                <>
+                  Vous êtes sur le point de supprimer définitivement{" "}
+                  <strong className="text-rose-300">
+                    les {confirmAction.count} coupon(s)
+                  </strong>{" "}
+                  ainsi que leurs captures d&apos;écran.
+                </>
+              ) : confirmAction.kind === "expired" ? (
+                <>
+                  Vous êtes sur le point de supprimer{" "}
+                  <strong className="text-amber-300">
+                    {confirmAction.count} coupon(s) expiré(s)
+                  </strong>{" "}
+                  dont le match a déjà débuté.
+                </>
+              ) : (
+                <>
+                  Confirmez-vous la suppression définitive du coupon{" "}
+                  <strong className="text-white">« {confirmAction.title} »</strong>{" "}
+                  et de sa capture ?
+                </>
+              )}
+            </p>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmAction(null)}
+                className="rounded-2xl border border-white/15 bg-white/5 py-3 text-sm font-bold text-slate-200 hover:bg-white/10 disabled:opacity-50 transition"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={executeConfirmedDelete}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-rose-600 py-3 text-sm font-extrabold text-white shadow-lg shadow-rose-600/30 hover:bg-rose-500 disabled:opacity-60 transition"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Suppression...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-4 w-4" />
+                    Oui, supprimer
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
